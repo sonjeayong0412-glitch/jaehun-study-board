@@ -12,24 +12,27 @@
   <meta name="apple-mobile-web-app-title" content="재훈이 공부" />
   <style>
     :root {
-      --bg: #F6F3EB;
+      /* 색은 두 갈래만 쓴다: 파랑(공부·행동) / 앰버(칭찬·보상).
+         초록과 빨강은 완료·삭제 같은 상태 표시에만 꺼내 쓴다. */
+      --bg: #F5F2EA;
       --surface: #FFFFFF;
-      --surface-soft: #F1ECE0;
-      --border: #E2DAC8;
-      --ink: #1F2328;
-      --ink-muted: #686D73;
+      --surface-soft: #F2EDE2;
+      --border: #E1D8C5;
+      --border-strong: #D2C6AC;
+      --ink: #23262B;
+      --ink-muted: #6B6F76;
       --blue: #2F7CF6;
-      --blue-soft: #EBF3FF;
-      --mint: #1FB874;
-      --mint-soft: #E6F9F0;
+      --blue-soft: #EAF1FE;
+      --blue-ink: #1D5FD1;
       --amber: #F59E0B;
-      --amber-soft: #FFF4D6;
-      --coral: #F25C54;
-      --coral-soft: #FFECEB;
-      --purple: #7C5CFC;
-      --purple-soft: #F1EDFF;
-      --shadow: 0 3px 0 rgba(31, 35, 40, 0.06);
-      --radius: 18px;
+      --amber-soft: #FBF0D6;
+      --amber-ink: #B06C05;
+      --green: #1E8F5F;
+      --green-soft: #E6F3EA;
+      --red: #C0453D;
+      --red-soft: #FAE9E7;
+      --shadow: 0 2px 0 rgba(35, 38, 43, 0.05);
+      --radius: 16px;
       --font-display: 'Jua', 'Pretendard', sans-serif;
       --font-body: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'JetBrains Mono', monospace;
@@ -37,56 +40,62 @@
 
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
-        --bg: #15171C;
-        --surface: #1E2128;
-        --surface-soft: #262A33;
-        --border: #333844;
-        --ink: #F3F4F6;
-        --ink-muted: #9CA3AF;
-        --blue: #5294FF;
-        --blue-soft: #1B2B47;
-        --mint: #2DD488;
-        --mint-soft: #133827;
-        --amber: #FBBF24;
-        --amber-soft: #3D2E10;
-        --coral: #FF746D;
-        --coral-soft: #3D1D1D;
-        --purple: #9B84FF;
-        --purple-soft: #292245;
-        --shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+        --bg: #15171B;
+        --surface: #1D2026;
+        --surface-soft: #262A32;
+        --border: #343945;
+        --border-strong: #454B58;
+        --ink: #F2F3F5;
+        --ink-muted: #9BA1A9;
+        --blue: #5A9BFF;
+        --blue-soft: #1A2A44;
+        --blue-ink: #8FBAFF;
+        --amber: #F7B23B;
+        --amber-soft: #3A2C10;
+        --amber-ink: #F3C46E;
+        --green: #35C98A;
+        --green-soft: #123528;
+        --red: #FF7B72;
+        --red-soft: #3B1D1B;
+        --shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
       }
     }
 
     :root[data-theme="dark"] {
-      --bg: #15171C;
-      --surface: #1E2128;
-      --surface-soft: #262A33;
-      --border: #333844;
-      --ink: #F3F4F6;
-      --ink-muted: #9CA3AF;
-      --blue: #5294FF;
-      --blue-soft: #1B2B47;
-      --mint: #2DD488;
-      --mint-soft: #133827;
-      --amber: #FBBF24;
-      --amber-soft: #3D2E10;
-      --coral: #FF746D;
-      --coral-soft: #3D1D1D;
-      --purple: #9B84FF;
-      --purple-soft: #292245;
-      --shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+      --bg: #15171B;
+      --surface: #1D2026;
+      --surface-soft: #262A32;
+      --border: #343945;
+      --border-strong: #454B58;
+      --ink: #F2F3F5;
+      --ink-muted: #9BA1A9;
+      --blue: #5A9BFF;
+      --blue-soft: #1A2A44;
+      --blue-ink: #8FBAFF;
+      --amber: #F7B23B;
+      --amber-soft: #3A2C10;
+      --amber-ink: #F3C46E;
+      --green: #35C98A;
+      --green-soft: #123528;
+      --red: #FF7B72;
+      --red-soft: #3B1D1B;
+      --shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
     }
 
     .theme-btn {
-      border: 1.5px solid var(--border);
+      border: 1px solid var(--border);
       background: var(--surface);
-      color: var(--ink);
+      color: var(--ink-muted);
       font-family: var(--font-body);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       padding: 7px 11px;
-      border-radius: 999px;
+      border-radius: 10px;
       cursor: pointer;
+    }
+
+    .theme-btn:active {
+      background: var(--surface-soft);
     }
 
     .weekly-cal-box {
@@ -113,11 +122,11 @@
     }
 
     .weekly-day {
-      border-radius: 10px;
+      border-radius: 8px;
       padding: 6px 2px;
       text-align: center;
       background: var(--surface);
-      border: 1.5px solid var(--border);
+      border: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -156,9 +165,9 @@
       justify-content: space-between;
       gap: 10px;
       padding: 10px 12px;
-      border-radius: 14px;
+      border-radius: 10px;
       background: var(--surface-soft);
-      border: 1.5px solid var(--border);
+      border: 1px solid var(--border);
     }
 
     .shop-item-title {
@@ -255,12 +264,12 @@
     }
 
     .avatar-badge {
-      width: 44px;
-      height: 44px;
-      border-radius: 14px;
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
       background: var(--amber-soft);
-      border: 2px solid var(--amber);
-      box-shadow: 0 3px 0 rgba(245, 158, 11, 0.25);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
       display: grid;
       place-items: center;
       flex-shrink: 0;
@@ -268,12 +277,17 @@
       user-select: none;
     }
 
+    .avatar-badge:active {
+      transform: translateY(1px);
+    }
+
     .app-title {
       margin: 0;
       font-family: var(--font-display);
-      font-size: 23px;
+      font-size: 22px;
       font-weight: 400;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
+      line-height: 1.25;
     }
 
     .app-subtitle {
@@ -291,17 +305,17 @@
       color: var(--ink-muted);
       background: var(--surface);
       border: 1px solid var(--border);
-      padding: 2px 8px;
-      border-radius: 6px;
+      padding: 2px 7px;
+      border-radius: 5px;
     }
 
     .level-pill {
       font-size: 11px;
       font-weight: 700;
-      color: var(--blue);
+      color: var(--blue-ink);
       background: var(--blue-soft);
-      padding: 2px 8px;
-      border-radius: 6px;
+      padding: 2px 7px;
+      border-radius: 5px;
     }
 
     .photo-thumb {
@@ -309,8 +323,8 @@
       width: 72px;
       height: 72px;
       object-fit: cover;
-      border-radius: 10px;
-      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      border: 1px solid var(--border);
       cursor: pointer;
       display: block;
     }
@@ -328,9 +342,9 @@
       align-items: center;
       gap: 6px;
       padding: 7px 11px;
-      border-radius: 10px;
+      border-radius: 9px;
       background: var(--surface-soft);
-      border: 1.5px dashed var(--border);
+      border: 1px dashed var(--border-strong);
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
@@ -338,19 +352,18 @@
     }
 
     .mode-btn {
-      border: 1.5px solid var(--blue);
-      background: var(--blue);
-      color: #FFFFFF;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
       font-family: var(--font-body);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
-      padding: 8px 13px;
-      border-radius: 999px;
+      padding: 8px 12px;
+      border-radius: 10px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      box-shadow: var(--shadow);
     }
 
     .cheer-banner {
@@ -375,10 +388,10 @@
     .cheer-tag {
       font-size: 11px;
       font-weight: 700;
-      color: var(--blue);
+      color: var(--blue-ink);
       background: var(--blue-soft);
       padding: 3px 8px;
-      border-radius: 999px;
+      border-radius: 5px;
       flex-shrink: 0;
     }
 
@@ -439,7 +452,7 @@
 
     .card {
       background: var(--surface);
-      border: 2px solid var(--border);
+      border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 18px;
       box-shadow: var(--shadow);
@@ -458,31 +471,32 @@
     .card-title {
       margin: 0;
       font-family: var(--font-display);
-      font-size: 19px;
+      font-size: 18px;
       font-weight: 400;
       letter-spacing: -0.01em;
+      line-height: 1.3;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
     }
 
     .pill-stat {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
+      padding: 3px 8px;
+      border-radius: 6px;
       background: var(--surface-soft);
       color: var(--ink-muted);
       white-space: nowrap;
     }
 
     .pill-stat.done {
-      background: var(--mint-soft);
-      color: var(--mint);
+      background: var(--green-soft);
+      color: var(--green);
     }
 
     .progress-track {
-      height: 10px;
+      height: 8px;
       background: var(--surface-soft);
       border-radius: 999px;
       overflow: hidden;
@@ -492,7 +506,7 @@
     .progress-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, var(--blue), var(--mint));
+      background: var(--blue);
       border-radius: 999px;
       transition: width 0.3s ease;
     }
@@ -506,40 +520,40 @@
     .task-item {
       display: flex;
       align-items: flex-start;
-      gap: 12px;
-      padding: 12px;
-      border-radius: 16px;
+      gap: 11px;
+      padding: 11px 12px;
+      border-radius: 12px;
       background: var(--surface-soft);
-      border: 1.5px solid transparent;
+      border: 1px solid transparent;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
 
     .task-item.is-done {
-      background: var(--mint-soft);
-      border-color: rgba(35, 168, 103, 0.25);
+      background: var(--green-soft);
+      border-color: rgba(30, 143, 95, 0.22);
     }
 
     .task-item.is-active-timer {
-      border-color: var(--coral);
+      border-color: var(--blue);
     }
 
     .check-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 12px;
-      border: 2px solid var(--border);
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
       background: var(--surface);
       display: grid;
       place-items: center;
       cursor: pointer;
       flex-shrink: 0;
       padding: 0;
-      margin-top: 2px;
+      margin-top: 1px;
     }
 
     .task-item.is-done .check-btn {
-      background: var(--mint);
-      border-color: var(--mint);
+      background: var(--green);
+      border-color: var(--green);
       color: #FFFFFF;
     }
 
@@ -560,16 +574,12 @@
     .subj-badge {
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 999px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
     }
-
-    .subj-수학 { background: var(--blue-soft); color: var(--blue); }
-    .subj-국어 { background: var(--coral-soft); color: var(--coral); }
-    .subj-영어 { background: var(--purple-soft); color: var(--purple); }
-    .subj-독서 { background: var(--amber-soft); color: var(--amber); }
-    .subj-숙제 { background: var(--mint-soft); color: var(--mint); }
-    .subj-기타 { background: var(--surface); color: var(--ink-muted); }
 
     .task-min {
       font-size: 12px;
@@ -598,10 +608,11 @@
     .task-memo {
       margin-top: 5px;
       font-size: 12px;
-      color: var(--mint);
+      color: var(--ink-muted);
       background: var(--surface);
       padding: 4px 8px;
-      border-radius: 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
       display: inline-block;
       word-break: keep-all;
       overflow-wrap: anywhere;
@@ -617,28 +628,32 @@
     }
 
     .mini-btn {
-      border: 1px solid var(--border);
+      border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--ink);
       font-family: var(--font-body);
       font-size: 12px;
       font-weight: 700;
       padding: 7px 10px;
-      border-radius: 10px;
+      border-radius: 9px;
       cursor: pointer;
       white-space: nowrap;
     }
 
+    .mini-btn:active {
+      background: var(--surface-soft);
+    }
+
     .mini-btn.play {
-      background: var(--coral-soft);
-      color: var(--coral);
+      background: var(--blue-soft);
+      color: var(--blue-ink);
       border-color: transparent;
     }
 
     .mini-btn.bonus {
       background: var(--amber-soft);
-      color: var(--amber);
-      border-color: var(--amber);
+      color: var(--amber-ink);
+      border-color: transparent;
     }
 
     .mini-btn.bonus.pending {
@@ -648,8 +663,8 @@
     }
 
     .mini-btn.danger {
-      background: var(--coral-soft);
-      color: var(--coral);
+      background: var(--red-soft);
+      color: var(--red);
       border-color: transparent;
     }
 
@@ -669,11 +684,11 @@
 
     .input, .select {
       font-family: var(--font-body);
-      font-size: 14px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      border: 1.5px solid var(--border);
-      background: var(--bg);
+      font-size: 13.5px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
       color: var(--ink);
       outline: none;
     }
@@ -689,14 +704,14 @@
 
     .primary-btn {
       border: none;
-      border-bottom: 3px solid rgba(0, 0, 0, 0.22);
+      border-bottom: 3px solid rgba(0, 0, 0, 0.2);
       background: var(--blue);
       color: #FFFFFF;
       font-family: var(--font-body);
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
-      padding: 10px 16px;
-      border-radius: 13px;
+      padding: 10px 15px;
+      border-radius: 10px;
       cursor: pointer;
       transition: transform 0.08s ease;
     }
@@ -707,22 +722,23 @@
     }
 
     .admin-card {
-      border: 2px solid var(--blue);
+      border: 1px solid var(--blue);
       background: var(--surface);
       margin-bottom: 16px;
     }
 
     .admin-section-title {
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--blue);
-      margin: 12px 0 6px;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: -0.005em;
+      color: var(--blue-ink);
+      margin: 16px 0 7px;
     }
 
     .bonus-alert {
       background: var(--amber-soft);
-      border: 1.5px solid var(--amber);
-      border-radius: 14px;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 12px;
       padding: 10px 12px;
       display: flex;
       align-items: center;
@@ -733,12 +749,12 @@
     }
 
     .ready-badge {
-      background: var(--mint-soft);
-      border: 1.5px solid var(--mint);
-      color: var(--mint);
-      border-radius: 12px;
+      background: var(--green-soft);
+      border: 1px solid rgba(30, 143, 95, 0.35);
+      color: var(--green);
+      border-radius: 10px;
       padding: 9px 12px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       margin-bottom: 12px;
       text-align: center;
@@ -746,8 +762,8 @@
 
     .ready-badge.awarded {
       background: var(--amber-soft);
-      border-color: var(--amber);
-      color: var(--ink);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: var(--amber-ink);
     }
 
     /* Timer */
@@ -759,12 +775,12 @@
     }
 
     .timer-focus-label {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--coral);
-      background: var(--coral-soft);
-      padding: 4px 12px;
-      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--blue-ink);
+      background: var(--blue-soft);
+      padding: 4px 11px;
+      border-radius: 7px;
       margin-bottom: 12px;
       max-width: 100%;
       overflow: hidden;
@@ -774,12 +790,12 @@
 
     .timer-mode-tabs {
       display: flex;
-      gap: 6px;
+      gap: 4px;
       width: 100%;
       background: var(--surface-soft);
-      padding: 4px;
-      border-radius: 12px;
-      margin-bottom: 10px;
+      padding: 3px;
+      border-radius: 11px;
+      margin-bottom: 12px;
     }
 
     .timer-mode-tab {
@@ -791,14 +807,14 @@
       font-size: 12px;
       font-weight: 700;
       padding: 7px 8px;
-      border-radius: 9px;
+      border-radius: 8px;
       cursor: pointer;
     }
 
     .timer-mode-tab.active {
       background: var(--surface);
       color: var(--ink);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+      box-shadow: 0 1px 2px rgba(35, 38, 43, 0.12);
     }
 
     .ring-box {
@@ -817,13 +833,13 @@
     .ring-bg {
       fill: none;
       stroke: var(--surface-soft);
-      stroke-width: 12;
+      stroke-width: 10;
     }
 
     .ring-fg {
       fill: none;
-      stroke: var(--coral);
-      stroke-width: 12;
+      stroke: var(--blue);
+      stroke-width: 10;
       stroke-linecap: round;
       transition: stroke-dashoffset 0.35s linear;
     }
@@ -860,20 +876,20 @@
     }
 
     .preset-chip {
-      border: 1.5px solid var(--border);
-      background: var(--surface-soft);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
       color: var(--ink);
       font-family: var(--font-body);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       padding: 6px 12px;
-      border-radius: 999px;
+      border-radius: 8px;
       cursor: pointer;
     }
 
     .preset-chip.active {
-      background: var(--coral);
-      border-color: var(--coral);
+      background: var(--blue);
+      border-color: var(--blue);
       color: #FFFFFF;
     }
 
@@ -886,7 +902,7 @@
     .timer-btn {
       flex: 1;
       border: none;
-      border-radius: 14px;
+      border-radius: 11px;
       padding: 12px;
       font-family: var(--font-body);
       font-size: 15px;
@@ -895,9 +911,9 @@
     }
 
     .timer-btn.start {
-      background: var(--coral);
+      background: var(--blue);
       color: #FFFFFF;
-      border-bottom: 3px solid rgba(0, 0, 0, 0.22);
+      border-bottom: 3px solid rgba(0, 0, 0, 0.2);
       transition: transform 0.08s ease;
     }
 
@@ -922,8 +938,8 @@
     /* 50-Stamp Board */
     .reward-bar {
       background: var(--amber-soft);
-      border-radius: 14px;
-      padding: 10px 12px;
+      border-radius: 11px;
+      padding: 9px 12px;
       margin-bottom: 12px;
       display: flex;
       align-items: center;
@@ -933,7 +949,7 @@
     }
 
     .reward-label {
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       color: var(--ink);
     }
@@ -970,8 +986,8 @@
 
     .stamp-slot {
       aspect-ratio: 1;
-      border-radius: 12px;
-      border: 1.5px dashed var(--border);
+      border-radius: 9px;
+      border: 1px dashed var(--border-strong);
       background: var(--surface-soft);
       display: flex;
       flex-direction: column;
@@ -986,12 +1002,13 @@
       border-style: solid;
       border-color: var(--amber);
       background: var(--amber-soft);
+      box-shadow: inset 0 -2px 0 rgba(245, 158, 11, 0.22);
       animation: stampPop 0.28s ease;
     }
 
     @keyframes stampPop {
-      0% { transform: scale(0.75); }
-      70% { transform: scale(1.08); }
+      0% { transform: scale(0.84); }
+      70% { transform: scale(1.04); }
       100% { transform: scale(1); }
     }
 
@@ -1005,7 +1022,7 @@
     .stamp-date {
       font-size: 9px;
       font-weight: 700;
-      color: var(--amber);
+      color: var(--amber-ink);
       line-height: 1;
       margin-top: 1px;
     }
@@ -1039,16 +1056,16 @@
       width: 100%;
       max-width: 400px;
       background: var(--surface);
-      border: 1.5px solid var(--border);
-      border-radius: 22px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
       padding: 20px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 16px 40px rgba(20, 22, 26, 0.22);
     }
 
     .modal-title {
       margin: 0 0 8px;
       font-family: var(--font-display);
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 400;
     }
 
@@ -1071,13 +1088,13 @@
       left: 50%;
       /* 하단 독 위로 띄워서 겹치지 않게 */
       bottom: calc(88px + env(safe-area-inset-bottom));
-      transform: translateX(-50%) translateY(20px);
+      transform: translateX(-50%) translateY(12px);
       background: var(--ink);
       color: var(--bg);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
-      padding: 10px 16px;
-      border-radius: 999px;
+      padding: 10px 15px;
+      border-radius: 10px;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease, transform 0.2s ease;
@@ -1106,14 +1123,14 @@
       position: fixed;
       top: calc(14px + env(safe-area-inset-top));
       left: 50%;
-      transform: translateX(-50%) translateY(-16px);
+      transform: translateX(-50%) translateY(-12px);
       width: calc(100vw - 32px);
       max-width: 460px;
       background: var(--blue);
       color: #FFFFFF;
-      border-radius: 16px;
+      border-radius: 12px;
       padding: 12px 14px;
-      box-shadow: 0 12px 30px rgba(46, 111, 232, 0.35);
+      box-shadow: 0 10px 24px rgba(29, 95, 209, 0.28);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1122,7 +1139,7 @@
       pointer-events: none;
       transition: opacity 0.22s ease, transform 0.22s ease;
       z-index: 95;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
     }
 
@@ -1146,7 +1163,6 @@
 
     /* ── 하단 독 (휴대폰·태블릿 공통, 화면 하단 고정) ── */
     .bottom-dock {
-      --dock-grain: rgba(31, 35, 40, 0.055);
       position: fixed;
       left: 50%;
       bottom: calc(10px + env(safe-area-inset-bottom));
@@ -1154,59 +1170,45 @@
       width: min(calc(100% - 20px), 520px);
       display: flex;
       align-items: stretch;
-      gap: 3px;
-      padding: 7px 7px 6px;
-      border-radius: 22px;
-      border: 2px solid var(--border);
-      background-color: var(--surface);
-      background-image: radial-gradient(var(--dock-grain) 1px, transparent 1px);
-      background-size: 7px 7px;
-      box-shadow: 0 10px 26px rgba(31, 35, 40, 0.16), 0 3px 0 rgba(31, 35, 40, 0.05);
+      gap: 2px;
+      padding: 6px;
+      border-radius: 15px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: 0 6px 18px rgba(35, 38, 43, 0.1), 0 1px 0 rgba(35, 38, 43, 0.04);
       z-index: 70;
       transition: transform 0.22s ease, opacity 0.18s ease;
     }
 
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) .bottom-dock {
-        --dock-grain: rgba(255, 255, 255, 0.06);
-      }
-    }
-
-    :root[data-theme="dark"] .bottom-dock {
-      --dock-grain: rgba(255, 255, 255, 0.06);
-    }
-
     .dock-btn {
-      --tint: var(--ink-muted);
-      --tint-soft: var(--surface-soft);
       flex: 1 1 0;
       min-width: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 2px;
+      gap: 3px;
       padding: 6px 2px 5px;
-      border: 1.5px solid transparent;
-      border-radius: 16px;
+      border: none;
+      border-radius: 10px;
       background: transparent;
       color: var(--ink-muted);
       font-family: var(--font-body);
       font-size: 11px;
-      font-weight: 800;
+      font-weight: 700;
       letter-spacing: -0.02em;
       line-height: 1.1;
       cursor: pointer;
       -webkit-user-select: none;
       user-select: none;
-      transition: transform 0.08s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+      transition: background 0.16s ease, color 0.16s ease;
     }
 
     .dock-emoji {
-      font-size: 19px;
+      font-size: 18px;
       line-height: 1.05;
-      filter: grayscale(0.4) opacity(0.8);
-      transition: filter 0.16s ease, transform 0.16s ease;
+      opacity: 0.75;
+      transition: opacity 0.16s ease;
     }
 
     .dock-label {
@@ -1217,26 +1219,17 @@
     }
 
     .dock-btn.active {
-      background: var(--tint-soft);
-      border-color: var(--tint);
-      color: var(--tint);
-      box-shadow: inset 0 -3px 0 rgba(31, 35, 40, 0.06);
+      background: var(--blue-soft);
+      color: var(--blue-ink);
     }
 
     .dock-btn.active .dock-emoji {
-      filter: none;
-      transform: translateY(-1px);
+      opacity: 1;
     }
 
     .dock-btn:active {
-      transform: translateY(2px);
+      background: var(--surface-soft);
     }
-
-    .dock-btn[data-target="secTimer"] { --tint: var(--blue); --tint-soft: var(--blue-soft); }
-    .dock-btn[data-target="secTasks"] { --tint: var(--mint); --tint-soft: var(--mint-soft); }
-    .dock-btn[data-target="secBoard"] { --tint: var(--amber); --tint-soft: var(--amber-soft); }
-    .dock-btn[data-target="secShop"] { --tint: var(--purple); --tint-soft: var(--purple-soft); }
-    .dock-btn[data-target="adminPanelCard"] { --tint: var(--coral); --tint-soft: var(--coral-soft); }
 
     /* 키보드가 올라오거나 창(모달)이 뜨면 독을 잠시 내려 놓는다 */
     body.dock-hidden .bottom-dock {
@@ -1245,25 +1238,11 @@
       pointer-events: none;
     }
 
-    /* 독으로 이동했을 때 어느 카드로 왔는지 살짝 반짝 */
-    @keyframes dockFlash {
-      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55), var(--shadow); }
-      100% { box-shadow: 0 0 0 14px rgba(245, 158, 11, 0), var(--shadow); }
-    }
-
-    .card.dock-flash {
-      animation: dockFlash 0.75s ease-out 1;
-    }
-
     @media (prefers-reduced-motion: reduce) {
       .bottom-dock,
       .dock-btn,
       .dock-emoji {
         transition: none;
-      }
-
-      .card.dock-flash {
-        animation: none;
       }
     }
   </style>
@@ -1288,15 +1267,15 @@
           <div class="app-subtitle">
             <span id="todayDateText">초3</span>
             <span id="levelBadge" class="level-pill">Lv.1 🌱 공부 새싹</span>
-            <span id="streakBadge" class="streak-pill">🔥 연속 0일째</span>
+            <span id="streakBadge" class="streak-pill">연속 0일째</span>
             <span>·</span>
             <span id="todayFocusText">오늘 집중 0분</span>
           </div>
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
-        <button id="themeToggleBtn" class="theme-btn" type="button" title="라이트/다크 모드 전환">🌗 화면</button>
-        <button id="adminExitBtn" class="mode-btn hidden" type="button">⚙️ 형 관리자 모드 종료</button>
+        <button id="themeToggleBtn" class="theme-btn" type="button" title="라이트/다크 모드 전환">화면</button>
+        <button id="adminExitBtn" class="mode-btn hidden" type="button">관리자 모드 종료</button>
       </div>
     </header>
 
@@ -1307,7 +1286,7 @@
 
     <div id="praiseBubble" class="cheer-banner hidden" style="border-left-color: var(--amber); background: var(--amber-soft); margin-top: -6px;">
       <div>
-        <div style="font-size: 11px; font-weight: 800; color: var(--amber); margin-bottom: 2px;">💌 형의 칭찬 답장</div>
+        <div style="font-size: 11px; font-weight: 800; color: var(--amber-ink); margin-bottom: 2px;">형의 칭찬 답장</div>
         <p id="praiseCommentDisplay" class="cheer-text"></p>
       </div>
       <span id="praiseStickerDisplay" class="cheer-tag" style="background: var(--surface); color: var(--ink); border: 1px solid var(--border);">👍 최고야!</span>
@@ -1320,19 +1299,19 @@
         <span class="pill-stat done">인증됨</span>
       </div>
 
-      <div id="adminLiveTimerBox" class="bonus-alert" style="background: var(--blue-soft); border-color: var(--blue); margin-bottom: 10px;">
-        <span id="adminLiveTimerText" style="font-size: 13px; font-weight: 700; color: var(--blue);">⏱️ 재훈이 타이머: 대기 중</span>
+      <div id="adminLiveTimerBox" class="bonus-alert" style="background: var(--blue-soft); border-color: transparent; margin-bottom: 10px;">
+        <span id="adminLiveTimerText" style="font-size: 13px; font-weight: 700; color: var(--blue-ink);">재훈이 타이머: 대기 중</span>
       </div>
 
       <div id="adminBonusAlert" class="bonus-alert hidden">
-        <span style="font-size: 13px; font-weight: 700;">⭐ 재훈이가 보너스 도장을 요청했어요!</span>
+        <span style="font-size: 13px; font-weight: 700;">재훈이가 보너스 도장을 요청했어요.</span>
         <div style="display:flex; gap:6px;">
-          <button id="approveBonusBtn" class="primary-btn" type="button" style="padding:7px 12px; font-size:12px; background:var(--mint);">승인 (+1개)</button>
+          <button id="approveBonusBtn" class="primary-btn" type="button" style="padding:7px 12px; font-size:12px;">승인 (+1개)</button>
           <button id="rejectBonusBtn" class="mini-btn" type="button">반려</button>
         </div>
       </div>
 
-      <div class="admin-section-title">1. 오늘의 칭찬 도장 & 칭찬 답장·스티커</div>
+      <div class="admin-section-title">1. 오늘의 칭찬 도장 · 칭찬 답장 · 스티커</div>
       <div class="form-row" style="gap: 6px; flex-wrap: wrap;">
         <button class="mini-btn praise-sticker-btn" data-sticker="👍 최고야!" type="button">👍 최고야!</button>
         <button class="mini-btn praise-sticker-btn" data-sticker="🏆 완벽해!" type="button">🏆 완벽해!</button>
@@ -1340,10 +1319,10 @@
       </div>
       <div class="form-row">
         <input id="praiseCommentInput" class="input input-grow" type="text" maxlength="160" placeholder="재훈이에게 남길 칭찬 코멘트 (예: 오늘 단어 다 맞혔네!)" />
-        <button id="savePraiseBtn" class="mini-btn play" type="button">💌 답장 저장</button>
+        <button id="savePraiseBtn" class="mini-btn play" type="button">답장 저장</button>
       </div>
       <div class="form-row" style="align-items: center;">
-        <button id="awardTodayBtn" class="primary-btn" type="button" style="background: var(--mint);">💮 오늘의 칭찬 도장 찍어주기 (+1개)</button>
+        <button id="awardTodayBtn" class="primary-btn" type="button" style="background: var(--amber); border-bottom-color: rgba(0, 0, 0, 0.18); color: #FFFFFF;">💮 오늘의 칭찬 도장 찍어주기 (+1개)</button>
       </div>
       <div class="form-row" style="align-items: center;">
         <button id="stampMinusBtn" class="mini-btn" type="button">-1개</button>
@@ -1352,7 +1331,7 @@
         <button id="stampDirectBtn" class="primary-btn" type="button" style="padding: 9px 12px; font-size: 13px;">개수 적용</button>
       </div>
 
-      <div class="admin-section-title">2. 형의 응원 & 보상 목표 수정</div>
+      <div class="admin-section-title">2. 형의 응원 · 보상 목표 수정</div>
       <div class="form-row">
         <input id="cheerInput" class="input input-grow" type="text" maxlength="80" placeholder="응원 한마디" />
         <button id="saveCheerBtn" class="primary-btn" type="button">응원 저장</button>
@@ -1387,8 +1366,8 @@
       <div class="form-row" style="align-items: center; gap: 6px;">
         <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted);">완료 방식:</span>
         <select id="newTaskMode" class="select">
-          <option value="question">💬 일반 한 줄 질문</option>
-          <option value="vocab">🔤 영단어 미니 테스트</option>
+          <option value="question">일반 한 줄 질문</option>
+          <option value="vocab">영단어 미니 테스트</option>
         </select>
       </div>
       <div id="newTaskQuestionRow" class="form-row">
@@ -1409,25 +1388,25 @@
       </div>
       <div id="upcomingTasksBox" class="hidden" style="margin-bottom: 10px;"></div>
       <div class="form-row" style="gap: 8px;">
-        <button id="saveRoutineBtn" class="mini-btn" type="button" style="flex:1; background: var(--surface-soft);">📋 기본 루틴으로 저장</button>
-        <button id="loadRoutineBtn" class="mini-btn" type="button" style="flex:1; background: var(--mint-soft); color: var(--mint); border-color: transparent;">📥 기본 루틴 불러오기</button>
+        <button id="saveRoutineBtn" class="mini-btn" type="button" style="flex:1;">기본 루틴으로 저장</button>
+        <button id="loadRoutineBtn" class="mini-btn play" type="button" style="flex:1;">기본 루틴 불러오기</button>
       </div>
 
-      <div class="admin-section-title">4. 알림 연동 (디스코드 웹훅 & 동생 문자)</div>
+      <div class="admin-section-title">4. 알림 연동 (디스코드 웹훅 · 동생 문자)</div>
       <div class="form-row">
         <input id="discordWebhookInput" class="input" style="width: 100%;" type="url" maxlength="300" placeholder="디스코드 웹훅 URL (https://discord.com/api/webhooks/...)" />
       </div>
       <div class="form-row">
         <input id="brotherPhoneInput" class="input input-grow" type="tel" maxlength="30" placeholder="동생 휴대폰 번호 (예: 01012345678)" />
         <button id="saveNotifySettingsBtn" class="primary-btn" type="button">알림 설정 저장</button>
-        <button id="testWebhookBtn" class="mini-btn" type="button" style="background: var(--purple-soft); color: var(--purple); border-color: transparent;">🔔 웹훅 테스트</button>
+        <button id="testWebhookBtn" class="mini-btn" type="button">웹훅 테스트</button>
       </div>
       <div class="form-row">
-        <a id="smsTasksBtn" class="mini-btn" href="#" style="flex: 1; padding: 10px; background: var(--blue-soft); color: var(--blue); border-color: transparent; text-align: center; text-decoration: none;">📩 오늘 할 일 알림 문자 보내기</a>
-        <a id="smsStampBtn" class="mini-btn" href="#" style="flex: 1; padding: 10px; background: var(--amber-soft); color: var(--amber); border-color: transparent; text-align: center; text-decoration: none;">💮 도장 지급 완료 문자 보내기</a>
+        <a id="smsTasksBtn" class="mini-btn" href="#" style="flex: 1; padding: 10px; background: var(--blue-soft); color: var(--blue-ink); border-color: transparent; text-align: center; text-decoration: none;">오늘 할 일 알림 문자 보내기</a>
+        <a id="smsStampBtn" class="mini-btn" href="#" style="flex: 1; padding: 10px; background: var(--amber-soft); color: var(--amber-ink); border-color: transparent; text-align: center; text-decoration: none;">도장 지급 완료 문자 보내기</a>
       </div>
 
-      <div class="admin-section-title">5. 🎁 도장 교환 상점 관리</div>
+      <div class="admin-section-title">5. 도장 교환 상점 관리</div>
       <div id="adminShopRequests" class="shop-list" style="margin-bottom: 8px;"></div>
       <div class="form-row">
         <input id="newShopTitle" class="input input-grow" type="text" maxlength="40" placeholder="보상 이름 (예: 유튜브 20분 추가권)" />
@@ -1436,16 +1415,16 @@
       </div>
       <div id="adminShopItemsList" class="shop-list" style="margin-bottom: 10px;"></div>
 
-      <div class="admin-section-title">6. 📅 지난 학습 기록 (히스토리)</div>
+      <div class="admin-section-title">6. 지난 학습 기록 (히스토리)</div>
       <div class="form-row">
-        <button id="toggleHistoryBtn" class="mini-btn" type="button" style="width: 100%; padding: 10px;">📅 지난 기록 보기 펼치기</button>
+        <button id="toggleHistoryBtn" class="mini-btn" type="button" style="width: 100%; padding: 10px;">지난 기록 보기 펼치기</button>
       </div>
       <div id="adminHistoryBox" class="hidden"></div>
 
-      <div class="admin-section-title">7. 데이터 백업 & 복원</div>
+      <div class="admin-section-title">7. 데이터 백업 · 복원</div>
       <div class="form-row" style="margin-bottom: 0; gap: 8px;">
-        <button id="downloadBackupBtn" class="mini-btn" type="button" style="flex:1; padding: 10px; background: var(--blue-soft); color: var(--blue); border-color: transparent;">💾 전체 데이터 백업 (JSON)</button>
-        <label class="mini-btn" for="restoreBackupInput" style="flex:1; padding: 10px; background: var(--surface-soft); text-align: center; cursor: pointer;">📂 백업 파일 불러오기 (복원)</label>
+        <button id="downloadBackupBtn" class="mini-btn" type="button" style="flex:1; padding: 10px; background: var(--blue-soft); color: var(--blue-ink); border-color: transparent;">전체 데이터 백업 (JSON)</button>
+        <label class="mini-btn" for="restoreBackupInput" style="flex:1; padding: 10px; background: var(--surface-soft); text-align: center; cursor: pointer;">백업 파일 불러오기 (복원)</label>
         <input id="restoreBackupInput" type="file" accept=".json,application/json" class="hidden" />
       </div>
     </section>
@@ -1460,10 +1439,10 @@
           </div>
           <div class="timer-wrap">
             <div class="timer-mode-tabs">
-              <button id="modeSubjectBtn" class="timer-mode-tab active" type="button">📚 과목별 타이머</button>
-              <button id="modePomodoroBtn" class="timer-mode-tab" type="button">⏱️ 뽀모도로</button>
+              <button id="modeSubjectBtn" class="timer-mode-tab active" type="button">과목 타이머</button>
+              <button id="modePomodoroBtn" class="timer-mode-tab" type="button">뽀모도로</button>
             </div>
-            <div id="timerFocusLabel" class="timer-focus-label">과목별 타이머</div>
+            <div id="timerFocusLabel" class="timer-focus-label">과목 타이머</div>
             <div class="ring-box">
               <svg class="ring-svg" viewBox="0 0 120 120">
                 <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
@@ -1487,7 +1466,7 @@
               <button id="timerStartBtn" class="timer-btn start" type="button">시작하기</button>
               <button id="timerResetBtn" class="timer-btn reset" type="button">초기화</button>
             </div>
-            <button id="breakTimerBtn" class="mini-btn hidden" style="margin-top:8px; width:100%; padding:10px; background:var(--mint-soft); color:var(--mint); border-color:transparent; font-size:13px;" type="button">☕ 5분 쉬는 시간 시작</button>
+            <button id="breakTimerBtn" class="mini-btn hidden" style="margin-top:8px; width:100%; padding:10px; font-size:13px;" type="button">5분 쉬는 시간 시작</button>
           </div>
         </section>
 
@@ -1514,20 +1493,20 @@
             </div>
           </div>
           <div class="progress-track" style="margin-bottom: 12px;">
-            <div id="stampProgressFill" class="progress-fill" style="background: linear-gradient(90deg, var(--amber), var(--mint));"></div>
+            <div id="stampProgressFill" class="progress-fill" style="background: var(--amber);"></div>
           </div>
           <div id="stampReadyBanner" class="ready-badge hidden"></div>
-          <div id="luckyBoxWrap" class="hidden" style="margin-bottom: 12px; padding: 12px; border-radius: 14px; background: var(--purple-soft); border: 2px solid var(--purple); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <div id="luckyBoxWrap" class="hidden" style="margin-bottom: 12px; padding: 12px; border-radius: 12px; background: var(--amber-soft); border: 1px solid rgba(245, 158, 11, 0.4); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
             <div>
-              <div style="font-size: 14px; font-weight: 800; color: var(--purple);">🎁 오늘의 랜덤 행운 뽑기!</div>
-              <div id="luckyBoxDesc" style="font-size: 12px; color: var(--ink-muted);">오늘 도장을 받았어요! 1회 뽑기에 도전해 보세요.</div>
+              <div style="font-size: 13.5px; font-weight: 800; color: var(--amber-ink);">🎁 오늘의 랜덤 행운 뽑기</div>
+              <div id="luckyBoxDesc" style="font-size: 12px; color: var(--ink-muted); margin-top: 2px;">오늘 도장을 받았어요. 1회 뽑기에 도전해 보세요.</div>
             </div>
-            <button id="luckyDrawBtn" class="primary-btn" type="button" style="background: var(--purple);">🎁 행운 뽑기 (1회)</button>
+            <button id="luckyDrawBtn" class="primary-btn" type="button" style="background: var(--amber); border-bottom-color: rgba(0, 0, 0, 0.18);">행운 뽑기 (1회)</button>
           </div>
           <div class="weekly-cal-box">
             <div class="weekly-cal-head">
-              <span>📅 이번 주 공부 달력</span>
-              <span id="weeklySuccessText" style="color: var(--amber);">0일 성공!</span>
+              <span>이번 주 공부 달력</span>
+              <span id="weeklySuccessText" style="color: var(--amber-ink);">0일 성공!</span>
             </div>
             <div id="weeklyCalGrid" class="weekly-cal-grid"></div>
           </div>
@@ -1550,7 +1529,7 @@
           <div id="shopCouponList" class="coupon-list"></div>
           <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border);">
             <div style="font-size: 13px; font-weight: 800; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
-              <span>🎫 보유 아이템 / 쿠폰함</span>
+              <span>보유 아이템 · 쿠폰함</span>
               <span id="activeCouponCountPill" class="pill-stat">0개</span>
             </div>
             <div id="myCouponsList" class="coupon-list" style="margin-top: 0;"></div>
@@ -1563,17 +1542,17 @@
   <!-- Completion Question Modal -->
   <div id="memoModal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3 class="modal-title">✍️ 완료 확인 질문</h3>
+      <h3 class="modal-title">완료 확인 질문</h3>
       <p id="memoModalDesc" class="modal-desc"></p>
-      <input id="memoInput" class="input" style="width: 100%;" type="text" maxlength="120" placeholder="여기에 답변을 적어 주세요!" />
+      <input id="memoInput" class="input" style="width: 100%;" type="text" maxlength="120" placeholder="여기에 답변을 적어 주세요" />
       <div class="photo-upload-row">
-        <label class="photo-upload-label" for="memoPhotoInput">📸 푼 공책/문제집 사진 (선택)</label>
+        <label class="photo-upload-label" for="memoPhotoInput">📸 푼 공책·문제집 사진 (선택)</label>
         <input id="memoPhotoInput" type="file" accept="image/*" class="hidden" />
         <img id="memoPhotoPreview" class="photo-thumb hidden" alt="인증 사진 미리보기" />
       </div>
       <div class="modal-actions">
         <button id="memoCancelBtn" class="mini-btn" type="button">취소</button>
-        <button id="memoSubmitBtn" class="primary-btn" type="button">답변하고 완료하기 ✅</button>
+        <button id="memoSubmitBtn" class="primary-btn" type="button">답변하고 완료하기</button>
       </div>
     </div>
   </div>
@@ -1581,17 +1560,17 @@
   <!-- Help Request Modal -->
   <div id="helpModal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3 class="modal-title">🙋 형한테 질문하기</h3>
+      <h3 class="modal-title">형한테 질문하기</h3>
       <p id="helpModalDesc" class="modal-desc"></p>
       <input id="helpMessageInput" class="input" style="width: 100%;" type="text" maxlength="200" placeholder="어디가 막혔는지 짧게 적어줘 (선택)" />
       <div class="photo-upload-row">
-        <label class="photo-upload-label" for="helpPhotoInput">📸 모르는 문제 사진 찍기/올리기 (선택)</label>
+        <label class="photo-upload-label" for="helpPhotoInput">📸 모르는 문제 사진 찍기·올리기 (선택)</label>
         <input id="helpPhotoInput" type="file" accept="image/*" class="hidden" />
         <img id="helpPhotoPreview" class="photo-thumb hidden" alt="문제 사진 미리보기" />
       </div>
       <div class="modal-actions">
         <button id="helpCancelBtn" class="mini-btn" type="button">취소</button>
-        <button id="helpSubmitBtn" class="primary-btn" type="button">형한테 보내기 🙋</button>
+        <button id="helpSubmitBtn" class="primary-btn" type="button">형한테 보내기</button>
       </div>
     </div>
   </div>
@@ -1609,11 +1588,11 @@
   <!-- Uncomplete Confirm Modal -->
   <div id="uncompleteModal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3 class="modal-title">↩️ 완료 취소 확인</h3>
+      <h3 class="modal-title">완료 취소</h3>
       <p id="uncompleteDesc" class="modal-desc">완료를 취소할까요? 적립된 오늘 집중 시간도 함께 차감돼요.</p>
       <div class="modal-actions">
         <button id="uncompleteNoBtn" class="mini-btn" type="button">아니요</button>
-        <button id="uncompleteYesBtn" class="primary-btn" style="background: var(--coral);" type="button">네, 취소할게요</button>
+        <button id="uncompleteYesBtn" class="primary-btn" style="background: var(--red); border-bottom-color: rgba(0,0,0,0.18);" type="button">네, 취소할게요</button>
       </div>
     </div>
   </div>
@@ -1621,7 +1600,7 @@
   <!-- Admin PIN Modal -->
   <div id="pinModal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3 class="modal-title">🔐 형 전용 관리자 인증</h3>
+      <h3 class="modal-title">관리자 인증</h3>
       <p class="modal-desc">관리자 비밀번호를 입력해 주세요.</p>
       <input id="pinInput" class="input" style="width: 100%;" type="password" inputmode="numeric" maxlength="10" placeholder="비밀번호 입력" />
       <div class="modal-actions">
@@ -1634,7 +1613,7 @@
   <!-- Edit Task Modal (Admin) -->
   <div id="editTaskModal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3 class="modal-title">✏️ 할 일 수정</h3>
+      <h3 class="modal-title">할 일 수정</h3>
       <div class="form-row" style="margin-top: 8px;">
         <select id="editTaskSubj" class="select">
           <option value="수학">수학</option>
@@ -1659,8 +1638,8 @@
       <div class="form-row" style="margin-bottom: 8px; align-items: center; gap: 6px;">
         <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted);">완료 방식:</span>
         <select id="editTaskMode" class="select input-grow">
-          <option value="question">💬 일반 한 줄 질문</option>
-          <option value="vocab">🔤 영단어 미니 테스트</option>
+          <option value="question">일반 한 줄 질문</option>
+          <option value="vocab">영단어 미니 테스트</option>
         </select>
       </div>
       <input id="editTaskQuestion" class="input" style="width: 100%; margin-bottom: 8px;" type="text" maxlength="100" placeholder="완료 확인 질문" />
@@ -1683,7 +1662,7 @@
       <h3 class="modal-title" style="justify-content: center;">레벨 업!</h3>
       <p id="levelUpDesc" class="modal-desc" style="font-size: 15px; font-weight: 700; color: var(--ink);"></p>
       <div class="modal-actions" style="justify-content: center;">
-        <button id="levelUpCloseBtn" class="primary-btn" type="button">멋져요! 🚀</button>
+        <button id="levelUpCloseBtn" class="primary-btn" type="button">멋져요!</button>
       </div>
     </div>
   </div>
@@ -1704,11 +1683,11 @@
   <div id="vocabQuizModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <h3 class="modal-title" style="margin:0;">🔤 영단어 미니 테스트</h3>
+        <h3 class="modal-title" style="margin:0;">영단어 미니 테스트</h3>
         <span id="vocabQuizProgress" class="pill-stat">1 / 5</span>
       </div>
       <p id="vocabQuizPrompt" style="font-size: 22px; font-weight: 800; text-align: center; margin: 14px 0 6px;"></p>
-      <p id="vocabQuizFeedback" style="font-size: 12px; font-weight: 700; text-align: center; min-height: 18px; color: var(--coral); margin: 0 0 10px;"></p>
+      <p id="vocabQuizFeedback" style="font-size: 12px; font-weight: 700; text-align: center; min-height: 18px; color: var(--red); margin: 0 0 10px;"></p>
       <div id="vocabQuizChoices" style="display:flex; flex-direction:column; gap:8px;"></div>
       <div class="modal-actions">
         <button id="vocabQuizCancelBtn" class="mini-btn" type="button">나중에 풀기</button>
@@ -1719,7 +1698,7 @@
   <!-- Edit Shop Item Modal (Admin) -->
   <div id="editShopModal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3 class="modal-title">🎁 보상 수정</h3>
+      <h3 class="modal-title">보상 수정</h3>
       <input id="editShopTitle" class="input" style="width: 100%; margin-bottom: 8px;" type="text" maxlength="40" placeholder="보상 이름" />
       <input id="editShopCost" class="input" style="width: 100%;" type="number" min="1" max="50" placeholder="필요 도장 개수" />
       <div class="modal-actions">
@@ -1735,7 +1714,7 @@
       <div style="font-size: 44px; margin-bottom: 6px;">🎉</div>
       <h3 id="milestoneTitle" class="modal-title">50개 도장판 완료!</h3>
       <p id="milestoneDesc" class="modal-desc"></p>
-      <button id="milestoneOkBtn" class="primary-btn" style="width: 100%;" type="button">최고야! 계속하자 🚀</button>
+      <button id="milestoneOkBtn" class="primary-btn" style="width: 100%;" type="button">최고야, 계속하자</button>
     </div>
   </div>
 
@@ -1902,7 +1881,7 @@
 
       function showBoardCompletedIfNeeded(res) {
         if (res.board_completed) {
-          document.getElementById('milestoneTitle').textContent = `🎉 50개 도장판 완료! (${res.board_completed}판째)`;
+          document.getElementById('milestoneTitle').textContent = `50개 도장판 완료 (${res.board_completed}판째)`;
           document.getElementById('milestoneDesc').textContent = '와! 도장 50개를 모두 채웠어요! 완료 판 수가 1 올라가고 새 도장판이 1번부터 시작돼요.';
           document.getElementById('milestoneModal').classList.remove('hidden');
         }
@@ -1950,7 +1929,7 @@
           document.getElementById('pinModal').classList.add('hidden');
           await loadAdminSettings();
           renderAll();
-          showToast('형 전용 관리자 모드가 열렸어요!');
+          showToast('관리자 모드를 열었어요.');
         } catch (err) {
           showToast(err.message);
         }
@@ -2088,7 +2067,7 @@
               useBtn.addEventListener('click', async () => {
                 try {
                   await apiCall('api/coupons/' + encodeURIComponent(c.id) + '/use', 'POST');
-                  showToast(`${c.title}을(를) 사용했어요! 🎫`);
+                  showToast(`"${c.title}" 쿠폰을 사용했어요.`);
                 } catch (err) {
                   showToast(err.message);
                 }
@@ -2103,7 +2082,7 @@
             cpBox.appendChild(row);
           });
         }
-        document.getElementById('streakBadge').textContent = `🔥 연속 ${state.streak_days || 0}일째`;
+        document.getElementById('streakBadge').textContent = `연속 ${state.streak_days || 0}일째`;
         const focusMin = Math.floor((state.focus_today_sec || 0) / 60);
         document.getElementById('todayFocusText').textContent = `오늘 집중 ${focusMin}분`;
 
@@ -2114,7 +2093,7 @@
         }
 
         const goal = state.reward_goal || '도장 50개 모으면: 멋진 선물 & 특별 외식!';
-        document.getElementById('rewardGoalText').textContent = '🎁 ' + goal;
+        document.getElementById('rewardGoalText').textContent = goal;
         if (document.activeElement !== document.getElementById('rewardInput')) {
           document.getElementById('rewardInput').value = goal;
         }
@@ -2122,7 +2101,7 @@
 
         const bonusBtn = document.getElementById('bonusReqBtn');
         if (state.bonus_requested) {
-          bonusBtn.textContent = '⏳ 요청 대기 중';
+          bonusBtn.textContent = '요청 대기 중';
           bonusBtn.classList.add('pending');
           bonusBtn.disabled = true;
         } else {
@@ -2149,10 +2128,10 @@
         // Ready badge on Stamp Board
         const readyEl = document.getElementById('stampReadyBanner');
         if (state.today_stamp_awarded) {
-          readyEl.textContent = '💮 오늘의 칭찬 도장 지급 완료!';
+          readyEl.textContent = '오늘의 칭찬 도장 지급 완료';
           readyEl.className = 'ready-badge awarded';
         } else if (totalCount > 0 && doneCount === totalCount) {
-          readyEl.textContent = '✅ 오늘 할 일 모두 완료! 형에게 도장 확인 요청 중';
+          readyEl.textContent = '오늘 할 일 모두 완료 · 형에게 도장 확인 요청 중';
           readyEl.className = 'ready-badge';
         } else {
           readyEl.className = 'ready-badge hidden';
@@ -2207,14 +2186,14 @@
           if (isAdmin && task.question) {
             const qHint = document.createElement('div');
             qHint.className = 'task-question-hint';
-            qHint.textContent = '❓ 질문: ' + task.question;
+            qHint.textContent = '질문 · ' + task.question;
             body.appendChild(qHint);
           }
 
           if (task.memo) {
             const memoEl = document.createElement('div');
             memoEl.className = 'task-memo';
-            memoEl.textContent = '📝 ' + task.memo;
+            memoEl.textContent = task.memo;
             body.appendChild(memoEl);
           }
 
@@ -2237,7 +2216,7 @@
             const helpBtn = document.createElement('button');
             helpBtn.type = 'button';
             helpBtn.className = 'mini-btn';
-            helpBtn.textContent = '🙋 질문';
+            helpBtn.textContent = '질문';
             helpBtn.addEventListener('click', () => openHelpModal(task));
             actions.appendChild(helpBtn);
 
@@ -2385,7 +2364,7 @@
           pendingHelpTask = null;
           helpPhotoData = '';
           document.getElementById('helpModal').classList.add('hidden');
-          showToast('형에게 질문과 사진을 보냈어요! 🙋');
+          showToast('형에게 질문을 보냈어요.');
         } catch (err) {
           showToast(err.message);
         } finally {
@@ -2424,7 +2403,7 @@
             }).then(() => {
               playChime();
               launchConfetti();
-              showToast('영단어 미니 테스트 완벽 통과! 🎉');
+              showToast('영단어 테스트 통과!');
             }).catch(err => showToast(err.message));
           }
           return;
@@ -2460,8 +2439,8 @@
               vocabPassedCount += 1;
               renderVocabQuestion();
             } else {
-              btn.style.background = 'var(--coral-soft)';
-              btn.style.color = 'var(--coral)';
+              btn.style.background = 'var(--red-soft)';
+              btn.style.color = 'var(--red)';
               btn.disabled = true;
               document.getElementById('vocabQuizFeedback').textContent = '아쉬워요! 다시 골라볼까요?';
               if (!cur._retried) {
@@ -2514,7 +2493,7 @@
           openMemoModal(task, (task.minutes || 20) * 60);
         } else {
           if (state.today_stamp_awarded) {
-            showToast('형이 오늘의 도장을 이미 지급해서 취소할 수 없어요! 🔒');
+            showToast('형이 오늘 도장을 이미 찍어서 취소할 수 없어요.');
             return;
           }
           pendingUncompleteTask = task;
@@ -2567,7 +2546,7 @@
           document.getElementById('memoModal').classList.add('hidden');
           playChime();
           launchConfetti();
-          showToast('완료! 오늘 할 일 모두 끝내면 형이 도장을 찍어 줄 거야 👍');
+          showToast('완료! 다 끝내면 형이 도장을 찍어 줄 거야.');
         } catch (err) {
           showToast(err.message);
         }
@@ -2614,7 +2593,7 @@
         const hdr = document.createElement('div');
         hdr.className = 'admin-section-title';
         hdr.style.marginTop = '6px';
-        hdr.textContent = `📅 미리 등록된 다음 날 할 일 (${upcoming.length}개 · 동생 화면엔 당일만 표시)`;
+        hdr.textContent = `미리 등록된 다음 날 할 일 (${upcoming.length}개 · 동생 화면엔 당일만 표시)`;
         box.appendChild(hdr);
 
         const list = document.createElement('div');
@@ -2630,7 +2609,7 @@
           if (task.question) {
             const q = document.createElement('div');
             q.style.cssText = 'font-size:11px; color:var(--ink-muted); margin-top:2px;';
-            q.textContent = `❓ ${task.question}`;
+            q.textContent = task.question;
             info.appendChild(q);
           }
 
@@ -2765,7 +2744,7 @@
           await apiCall('api/tasks/' + encodeURIComponent(editingTaskId), 'PUT', { subject, minutes, title, question, target_date, completion_mode, vocab_list });
           editingTaskId = null;
           document.getElementById('editTaskModal').classList.add('hidden');
-          showToast('할 일을 수정했어요!');
+          showToast('할 일을 수정했어요.');
         } catch (err) {
           showToast(err.message);
         }
@@ -2855,7 +2834,7 @@
               t.textContent = item.title;
               const c = document.createElement('div');
               c.className = 'shop-item-cost';
-              c.textContent = `⭐ 도장 ${item.cost}개`;
+              c.textContent = `도장 ${item.cost}개`;
               info.appendChild(t);
               info.appendChild(c);
 
@@ -2871,7 +2850,7 @@
                 try {
                   await apiCall('api/shop/redeem/' + encodeURIComponent(item.id), 'POST');
                   playChime();
-                  showToast(`"${item.title}" 교환을 신청했어요! 형이 확인 중이에요 🎁`);
+                  showToast(`"${item.title}" 교환을 신청했어요. 형이 확인 중이에요.`);
                 } catch (err) { showToast(err.message); }
               });
 
@@ -2894,8 +2873,8 @@
             const right = document.createElement('span');
             right.style.fontWeight = '700';
             if (r.status === 'approved') {
-              right.style.color = 'var(--mint)';
-              right.textContent = '✅ 사용 완료';
+              right.style.color = 'var(--green)';
+              right.textContent = '사용 완료';
             } else if (r.status === 'rejected') {
               right.style.color = 'var(--ink-muted)';
               right.textContent = '반려됨';
@@ -2927,7 +2906,7 @@
             const appBtn = document.createElement('button');
             appBtn.type = 'button';
             appBtn.className = 'primary-btn';
-            appBtn.style.cssText = 'padding:6px 10px; font-size:12px; background:var(--mint);';
+            appBtn.style.cssText = 'padding:6px 10px; font-size:12px;';
             appBtn.textContent = '승인';
             appBtn.addEventListener('click', async () => {
               try {
@@ -3028,7 +3007,7 @@
         const sticker = selectedPraiseSticker || (state.praise && state.praise.sticker) || '';
         try {
           await apiCall('api/praise', 'POST', { praise_sticker: sticker, praise_comment: comment });
-          showToast('칭찬 답장과 스티커를 남겼어요! 💌');
+          showToast('칭찬 답장과 스티커를 남겼어요.');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3067,7 +3046,7 @@
           playChime();
           launchConfetti();
           showBoardCompletedIfNeeded(res);
-          showToast('오늘의 칭찬 도장 (+1개) 찍어 줬어요! 💮');
+          showToast('오늘의 칭찬 도장을 찍어 줬어요 (+1개).');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3076,7 +3055,7 @@
         if (!val) return;
         try {
           await apiCall('api/cheer', 'POST', { cheer_msg: val });
-          showToast('응원 한마디를 바꿨어요!');
+          showToast('응원 한마디를 저장했어요.');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3085,7 +3064,7 @@
         if (!val) return;
         try {
           await apiCall('api/reward', 'POST', { reward_goal: val });
-          showToast('보상 목표를 저장했어요!');
+          showToast('보상 목표를 저장했어요.');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3133,7 +3112,7 @@
             selEl.value = subj;
           }
           const todayStr = state.today_date || getKstDateStr(0);
-          showToast(target_date > todayStr ? `${target_date} 할 일을 미리 등록했어요! 📅` : '할 일을 추가했어요!');
+          showToast(target_date > todayStr ? `${target_date} 할 일을 미리 등록했어요.` : '할 일을 추가했어요!');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3147,7 +3126,7 @@
       document.getElementById('bonusReqBtn').addEventListener('click', async () => {
         try {
           await apiCall('api/bonus/request', 'POST');
-          showToast('형에게 보너스 도장을 요청했어요! ⭐');
+          showToast('형에게 보너스 도장을 요청했어요.');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3157,7 +3136,7 @@
           playChime();
           launchConfetti();
           showBoardCompletedIfNeeded(res);
-          showToast('보너스 도장 +1 승인 완료! 🌟');
+          showToast('보너스 도장 +1 승인 완료.');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3176,7 +3155,7 @@
             launchConfetti();
             showBoardCompletedIfNeeded(res);
           }
-          showToast('도장 개수를 조정했어요!');
+          showToast('도장 개수를 조정했어요.');
         } catch (err) { showToast(err.message); }
       }
 
@@ -3194,14 +3173,14 @@
         try {
           await apiCall('api/admin/settings', 'POST', { discord_webhook, brother_phone });
           updateSmsLinks();
-          showToast('알림 설정을 저장했어요!');
+          showToast('알림 설정을 저장했어요.');
         } catch (err) { showToast(err.message); }
       });
 
       document.getElementById('testWebhookBtn').addEventListener('click', async () => {
         try {
           await apiCall('api/admin/test_webhook', 'POST');
-          showToast('디스코드로 테스트 메시지를 보냈어요! 🎉');
+          showToast('디스코드로 테스트 메시지를 보냈어요.');
         } catch (err) {
           showToast(err.message);
         }
@@ -3252,7 +3231,7 @@
         try {
           await apiCall('api/shop/items', 'POST', { title, cost });
           titleEl.value = '';
-          showToast('새 보상을 추가했어요! 🎁');
+          showToast('새 보상을 추가했어요.');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3270,21 +3249,21 @@
           await apiCall('api/shop/items/' + encodeURIComponent(editingShopId), 'PUT', { title, cost });
           editingShopId = null;
           document.getElementById('editShopModal').classList.add('hidden');
-          showToast('보상을 수정했어요!');
+          showToast('보상을 수정했어요.');
         } catch (err) { showToast(err.message); }
       });
 
       document.getElementById('saveRoutineBtn').addEventListener('click', async () => {
         try {
           const res = await apiCall('api/routine/save', 'POST');
-          showToast(`현재 할 일 ${res.saved_routine_count || 0}개를 기본 루틴으로 저장했어요! 📋`);
+          showToast(`현재 할 일 ${res.saved_routine_count || 0}개를 기본 루틴으로 저장했어요.`);
         } catch (err) { showToast(err.message); }
       });
 
       document.getElementById('loadRoutineBtn').addEventListener('click', async () => {
         try {
           await apiCall('api/routine/load', 'POST');
-          showToast('기본 루틴을 오늘 할 일로 불러왔어요! 📥');
+          showToast('기본 루틴을 오늘 할 일로 불러왔어요.');
         } catch (err) { showToast(err.message); }
       });
 
@@ -3304,7 +3283,7 @@
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
-          showToast('전체 데이터 백업 파일을 다운로드했어요! 💾');
+          showToast('백업 파일을 내려받았어요.');
         } catch (err) {
           showToast(err.message);
         }
@@ -3317,7 +3296,7 @@
           const text = await file.text();
           const parsed = JSON.parse(text);
           await apiCall('api/admin/restore', 'POST', { backup: parsed });
-          showToast('백업 파일로 데이터를 복원했어요! 📂');
+          showToast('백업 파일로 데이터를 복원했어요.');
         } catch (err) {
           showToast(err.message || '올바른 백업 JSON 파일이 아니에요.');
         } finally {
@@ -3332,10 +3311,10 @@
         historyOpen = !historyOpen;
         if (!historyOpen) {
           box.classList.add('hidden');
-          btn.textContent = '📅 지난 기록 보기 펼치기';
+          btn.textContent = '지난 기록 보기 펼치기';
           return;
         }
-        btn.textContent = '📅 지난 기록 닫기';
+        btn.textContent = '지난 기록 닫기';
         box.classList.remove('hidden');
         box.textContent = '불러오는 중...';
         try {
@@ -3358,7 +3337,7 @@
             dayBox.className = 'history-day-box';
             const title = document.createElement('div');
             title.className = 'history-day-title';
-            title.textContent = `📅 ${d.date} (${d.items.length}개 완료)`;
+            title.textContent = `${d.date} · ${d.items.length}개 완료`;
             dayBox.appendChild(title);
             d.items.forEach(it => {
               const row = document.createElement('div');
@@ -3368,7 +3347,7 @@
               top.textContent = `[${it.subject}] ${it.title} (${it.completed_at})`;
               const ans = document.createElement('div');
               ans.style.color = 'var(--ink-muted)';
-              ans.textContent = `📝 ${it.memo}`;
+              ans.textContent = it.memo;
               row.appendChild(top);
               row.appendChild(ans);
               if (it.photo_data) {
@@ -3394,11 +3373,11 @@
         const btn = document.getElementById('themeToggleBtn');
         if (saved === 'light' || saved === 'dark') {
           document.documentElement.setAttribute('data-theme', saved);
-          btn.textContent = saved === 'dark' ? '🌙 다크' : '☀️ 라이트';
+          btn.textContent = saved === 'dark' ? '다크' : '라이트';
         } else {
           document.documentElement.removeAttribute('data-theme');
           const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          btn.textContent = sysDark ? '🌙 자동' : '☀️ 자동';
+          btn.textContent = '자동';
         }
       }
       document.getElementById('themeToggleBtn').addEventListener('click', () => {
@@ -3494,7 +3473,7 @@
           stopwatchSec = 0;
           renderTasks();
           renderSubjectTimerChips();
-          document.getElementById('timerFocusLabel').textContent = selectedSubject ? `${selectedSubject} 과목 타이머` : '과목별 타이머';
+          document.getElementById('timerFocusLabel').textContent = selectedSubject ? `${selectedSubject} 과목 타이머` : '과목 타이머';
           document.getElementById('timerSub').textContent = selectedSubject ? `${selectedSubject} 공부 시간 재기` : '오늘 할 일 과목을 추가해 주세요';
         } else {
           document.getElementById('timerFocusLabel').textContent = '자유 집중 모드';
@@ -3522,7 +3501,7 @@
         document.getElementById('ringProgress').style.strokeDashoffset = offset.toFixed(2);
         document.getElementById('timerStartBtn').textContent = timerInterval ? '일시정지' : '시작하기';
         document.getElementById('timerStatusPill').textContent = timerInterval
-          ? (isBreakMode ? '쉬는 시간 ☕' : (timerMode === 'subject' ? '기록 중!' : '집중 중!'))
+          ? (isBreakMode ? '쉬는 시간' : (timerMode === 'subject' ? '기록 중' : '집중 중'))
           : (elapsedThisRun > 0 ? '일시정지' : '준비됨');
       }
 
@@ -3563,20 +3542,20 @@
           const sec = Math.max(0, Math.floor((Date.now() - lt.start_at_ms) / 1000));
           const m = String(Math.floor(sec / 60)).padStart(2, '0');
           const s = String(sec % 60).padStart(2, '0');
-          el.textContent = `⏱️ 재훈이 실시간 타이머: 🟢 ${lt.label || '과목 타이머'} · ${m}:${s}째 집중 중`;
+          el.textContent = `재훈이 타이머 · ${lt.label || '과목 타이머'} · ${m}:${s}째 집중 중`;
         } else if (lt.running && lt.end_at_ms) {
           const left = Math.max(0, Math.ceil((lt.end_at_ms - Date.now()) / 1000));
           const m = String(Math.floor(left / 60)).padStart(2, '0');
           const s = String(left % 60).padStart(2, '0');
           el.textContent = left > 0
-            ? `⏱️ 재훈이 실시간 타이머: 🟢 ${lt.label || '집중 중'} · ${m}:${s} 남음`
-            : `⏱️ 재훈이 실시간 타이머: 🎉 ${lt.label || '집중'} 완료!`;
+            ? `재훈이 타이머 · ${lt.label || '집중 중'} · ${m}:${s} 남음`
+            : `재훈이 타이머 · ${lt.label || '집중'} 완료`;
         } else if (lt.remaining_sec > 0 && lt.updated_at && (Date.now() - lt.updated_at < 3600000)) {
           const m = String(Math.floor(lt.remaining_sec / 60)).padStart(2, '0');
           const s = String(lt.remaining_sec % 60).padStart(2, '0');
-          el.textContent = `⏱️ 재훈이 실시간 타이머: ⏸️ ${lt.label || '대기 중'} (${m}:${s})`;
+          el.textContent = `재훈이 타이머 · ${lt.label || '대기 중'} (${m}:${s})`;
         } else {
-          el.textContent = '⏱️ 재훈이 실시간 타이머: ⚪ 지금은 쉬고 있어요 (대기 중)';
+          el.textContent = '재훈이 타이머 · 지금은 쉬고 있어요';
         }
       }
       setInterval(renderAdminLiveTimer, 1000);
@@ -3617,7 +3596,7 @@
           remainingSeconds = totalSeconds;
         }
         document.getElementById('breakTimerBtn').classList.add('hidden');
-        document.getElementById('timerSub').textContent = isBreakMode ? '물 마시고 잠깐 쉬어요 ☕' : '열심히 집중하는 중!';
+        document.getElementById('timerSub').textContent = isBreakMode ? '물 마시고 잠깐 쉬어요.' : '열심히 집중하는 중';
         pushLiveTimerState(true);
         timerInterval = setInterval(async () => {
           remainingSeconds--;
@@ -3634,13 +3613,13 @@
             pushLiveTimerState(false);
             playChime();
             if (wasBreak) {
-              document.getElementById('timerSub').textContent = '쉬는 시간 끝! 다음 공부 시작할까? 💪';
+              document.getElementById('timerSub').textContent = '쉬는 시간 끝, 다음 공부 시작할까?';
               document.getElementById('timerFocusLabel').textContent = '자유 집중 모드';
-              showToast('쉬는 시간 끝! 다시 파이팅 💪');
+              showToast('쉬는 시간 끝. 다시 시작해 보자.');
               return;
             }
             launchConfetti();
-            document.getElementById('timerSub').textContent = '시간 끝! 정말 잘했어 🎉';
+            document.getElementById('timerSub').textContent = '시간 끝, 정말 잘했어.';
             document.getElementById('breakTimerBtn').classList.remove('hidden');
 
             if (activeTaskId) {
@@ -3655,7 +3634,7 @@
                 await apiCall('api/focus', 'POST', { seconds: completedSec });
               } catch (e) {}
             }
-            showToast('집중 시간 완료! 잠깐 5분 쉬어도 좋아요 ☕');
+            showToast('집중 시간 완료. 5분 쉬어도 좋아요.');
             return;
           }
           updateTimerUI();
@@ -3672,7 +3651,7 @@
         elapsedThisRun = 0;
         totalSeconds = 5 * 60;
         remainingSeconds = totalSeconds;
-        document.getElementById('timerFocusLabel').textContent = '쉬는 시간 ☕';
+        document.getElementById('timerFocusLabel').textContent = '쉬는 시간';
         document.getElementById('breakTimerBtn').classList.add('hidden');
         renderTasks();
         startTimer();
@@ -3754,13 +3733,13 @@
               if (nextStamps > prevStamps || (data.boards_done || 0) > (state.boards_done || 0)) {
                 playChime();
                 launchConfetti();
-                showLiveNotice('💮 형이 칭찬 도장을 찍어 주었어요!');
+                showLiveNotice('형이 칭찬 도장을 찍어 주었어요.');
               } else if (addedTasks.length > 0) {
                 playChime();
-                showLiveNotice(`📝 새 할 일이 등록되었어요! (${addedTasks[0].title})`);
+                showLiveNotice(`새 할 일이 올라왔어요 · ${addedTasks[0].title}`);
               } else if (data.cheer_msg && data.cheer_msg !== state.cheer_msg) {
                 playChime();
-                showLiveNotice('💌 형의 새로운 응원 한마디가 도착했어요!');
+                showLiveNotice('형의 새 응원 한마디가 도착했어요.');
               }
             }
             hasSyncedOnce = true;
@@ -3867,14 +3846,10 @@
             el.scrollIntoView();
           }
           setActive(el.id);
-          el.classList.remove('dock-flash');
-          void el.offsetWidth;
-          el.classList.add('dock-flash');
-          setTimeout(() => el.classList.remove('dock-flash'), 900);
         });
       });
 
-      // 관리자 모드일 때만 독에 🛠️ 관리 버튼을 보여 준다
+      // 관리자 모드일 때만 독에 관리 버튼을 보여 준다
       if (adminBtn && adminCard) {
         const syncAdminBtn = () => {
           const on = !adminCard.classList.contains('hidden');
