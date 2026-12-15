@@ -6,69 +6,69 @@
   <title>재훈이 공부 보드</title>
   <style>
     :root {
-      --bg: #FFFBF2;
+      --bg: #F4F5F7;
       --surface: #FFFFFF;
-      --surface-soft: #F7F1E3;
-      --border: #E8DEC8;
-      --ink: #1E2420;
-      --ink-muted: #6C736E;
-      --blue: #2E6FE8;
-      --blue-soft: #E9F1FF;
-      --mint: #23A867;
-      --mint-soft: #E5F8EE;
-      --amber: #F59E0B;
-      --amber-soft: #FFF3D6;
-      --coral: #EF5B5B;
-      --coral-soft: #FFEBEB;
-      --purple: #7C5CFC;
-      --purple-soft: #F1EDFF;
-      --shadow: 0 6px 20px rgba(30, 36, 32, 0.06);
-      --radius: 20px;
-      --font-display: 'Jua', 'Pretendard', sans-serif;
+      --surface-soft: #F9FAFB;
+      --border: #E5E7EB;
+      --ink: #111827;
+      --ink-muted: #6B7280;
+      --blue: #2563EB;
+      --blue-soft: #EFF6FF;
+      --mint: #059669;
+      --mint-soft: #ECFDF5;
+      --amber: #D97706;
+      --amber-soft: #FFFBEB;
+      --coral: #DC2626;
+      --coral-soft: #FEF2F2;
+      --purple: #4F46E5;
+      --purple-soft: #EEF2FF;
+      --shadow: 0 1px 3px rgba(17, 24, 39, 0.05);
+      --radius: 14px;
+      --font-display: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-body: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'JetBrains Mono', monospace;
     }
 
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
-        --bg: #171613;
-        --surface: #22201C;
-        --surface-soft: #2B2822;
-        --border: #38332B;
-        --ink: #F5F2EA;
-        --ink-muted: #A6A095;
-        --blue: #5B93FF;
-        --blue-soft: #1D2B44;
-        --mint: #38C982;
-        --mint-soft: #183628;
-        --amber: #FBBF24;
-        --amber-soft: #3B2E14;
-        --coral: #FF7575;
-        --coral-soft: #3D1F1F;
-        --purple: #9B84FF;
-        --purple-soft: #2B2347;
-        --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+        --bg: #0F1115;
+        --surface: #181A20;
+        --surface-soft: #20232B;
+        --border: #2A2E39;
+        --ink: #F3F4F6;
+        --ink-muted: #9CA3AF;
+        --blue: #3B82F6;
+        --blue-soft: #172554;
+        --mint: #10B981;
+        --mint-soft: #064E3B;
+        --amber: #F59E0B;
+        --amber-soft: #451A03;
+        --coral: #EF4444;
+        --coral-soft: #450A0A;
+        --purple: #6366F1;
+        --purple-soft: #1E1B4B;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
       }
     }
 
     :root[data-theme="dark"] {
-      --bg: #171613;
-      --surface: #22201C;
-      --surface-soft: #2B2822;
-      --border: #38332B;
-      --ink: #F5F2EA;
-      --ink-muted: #A6A095;
-      --blue: #5B93FF;
-      --blue-soft: #1D2B44;
-      --mint: #38C982;
-      --mint-soft: #183628;
-      --amber: #FBBF24;
-      --amber-soft: #3B2E14;
-      --coral: #FF7575;
-      --coral-soft: #3D1F1F;
-      --purple: #9B84FF;
-      --purple-soft: #2B2347;
-      --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      --bg: #0F1115;
+      --surface: #181A20;
+      --surface-soft: #20232B;
+      --border: #2A2E39;
+      --ink: #F3F4F6;
+      --ink-muted: #9CA3AF;
+      --blue: #3B82F6;
+      --blue-soft: #172554;
+      --mint: #10B981;
+      --mint-soft: #064E3B;
+      --amber: #F59E0B;
+      --amber-soft: #451A03;
+      --coral: #EF4444;
+      --coral-soft: #450A0A;
+      --purple: #6366F1;
+      --purple-soft: #1E1B4B;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
     }
 
     .theme-btn {
@@ -248,11 +248,11 @@
     }
 
     .avatar-badge {
-      width: 46px;
-      height: 46px;
-      border-radius: 16px;
-      background: var(--amber-soft);
-      border: 2px solid var(--amber);
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
       display: grid;
       place-items: center;
       flex-shrink: 0;
@@ -263,9 +263,9 @@
     .app-title {
       margin: 0;
       font-family: var(--font-display);
-      font-size: 24px;
-      font-weight: 400;
-      letter-spacing: -0.01em;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
     }
 
     .app-subtitle {
@@ -278,21 +278,22 @@
     }
 
     .streak-pill {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--coral);
-      background: var(--coral-soft);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
       padding: 2px 8px;
-      border-radius: 999px;
+      border-radius: 6px;
     }
 
     .level-pill {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
-      color: var(--purple);
-      background: var(--purple-soft);
+      color: var(--blue);
+      background: var(--blue-soft);
       padding: 2px 8px;
-      border-radius: 999px;
+      border-radius: 6px;
     }
 
     .photo-thumb {
@@ -346,16 +347,15 @@
 
     .cheer-banner {
       background: var(--surface);
-      border: 1.5px solid var(--border);
-      border-left: 5px solid var(--blue);
-      border-radius: 16px;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--blue);
+      border-radius: 12px;
       padding: 12px 14px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      box-shadow: var(--shadow);
     }
 
     .cheer-text {
@@ -395,9 +395,9 @@
 
     .card {
       background: var(--surface);
-      border: 1.5px solid var(--border);
+      border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
+      padding: 16px;
       box-shadow: var(--shadow);
       min-width: 0;
     }
@@ -407,15 +407,16 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       flex-wrap: wrap;
     }
 
     .card-title {
       margin: 0;
       font-family: var(--font-display);
-      font-size: 20px;
-      font-weight: 400;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -1099,10 +1100,10 @@
       <span class="cheer-tag">형의 응원</span>
     </div>
 
-    <!-- Admin Panel (Hidden completely unless unlocked via ?admin=true or 5x star tap + PIN 1234) -->
+    <!-- Admin Panel (Hidden completely unless unlocked via ?admin=true or 5x star tap + PIN 0409) -->
     <section id="adminPanelCard" class="card admin-card hidden" aria-label="형 전용 관리자 모드">
       <div class="card-head" style="margin-bottom: 8px;">
-        <h2 class="card-title">🛠️ 형 전용 관리자 모드</h2>
+        <h2 class="card-title">관리자</h2>
         <span class="pill-stat done">인증됨</span>
       </div>
 
@@ -1214,7 +1215,7 @@
       <!-- Left: Today's Tasks -->
       <section class="card" aria-label="오늘 할 일">
         <div class="card-head">
-          <h2 class="card-title">📝 오늘 할 일</h2>
+          <h2 class="card-title">오늘 할 일</h2>
           <span id="taskCountPill" class="pill-stat">0 / 0 완료</span>
         </div>
         <div class="progress-track">
@@ -1227,13 +1228,13 @@
       <div class="right-col">
         <section class="card" aria-label="공부 타이머">
           <div class="card-head">
-            <h2 class="card-title">⏱️ 공부 타이머</h2>
+            <h2 class="card-title">공부 타이머</h2>
             <span id="timerStatusPill" class="pill-stat">준비됨</span>
           </div>
           <div class="timer-wrap">
             <div class="timer-mode-tabs">
-              <button id="modeSubjectBtn" class="timer-mode-tab active" type="button">📚 과목별 타이머</button>
-              <button id="modePomodoroBtn" class="timer-mode-tab" type="button">⏱️ 뽀모도로</button>
+              <button id="modeSubjectBtn" class="timer-mode-tab active" type="button">과목별</button>
+              <button id="modePomodoroBtn" class="timer-mode-tab" type="button">뽀모도로</button>
             </div>
             <div id="timerFocusLabel" class="timer-focus-label">과목별 타이머</div>
             <div class="ring-box">
@@ -1265,20 +1266,20 @@
 
         <section class="card" aria-label="칭찬 도장판">
           <div class="card-head">
-            <h2 class="card-title">🌟 칭찬 도장판</h2>
+            <h2 class="card-title">칭찬 도장판</h2>
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <button id="bonusReqBtn" class="mini-btn bonus" type="button">⭐ 보너스 도장 요청</button>
+              <button id="bonusReqBtn" class="mini-btn bonus" type="button">보너스 요청</button>
               <span id="stampCountPill" class="pill-stat">0 / 50개</span>
             </div>
           </div>
           <div class="progress-track" style="margin-bottom: 12px;">
-            <div id="stampProgressFill" class="progress-fill" style="background: linear-gradient(90deg, var(--amber), var(--mint));"></div>
+            <div id="stampProgressFill" class="progress-fill" style="background: var(--amber);"></div>
           </div>
           <div id="stampReadyBanner" class="ready-badge hidden"></div>
           <div class="weekly-cal-box">
             <div class="weekly-cal-head">
-              <span>📅 이번 주 공부 달력</span>
-              <span id="weeklySuccessText" style="color: var(--amber);">0일 성공!</span>
+              <span>이번 주 공부</span>
+              <span id="weeklySuccessText" style="color: var(--amber);">0일 성공</span>
             </div>
             <div id="weeklyCalGrid" class="weekly-cal-grid"></div>
           </div>
@@ -1288,13 +1289,13 @@
           </div>
           <div id="stampGrid" class="stamp-grid"></div>
           <div class="stamp-footer">
-            <span>오늘 할 일을 모두 끝내면 형이 확인 후 도장을 찍어 줘요!</span>
+            <span>오늘 할 일을 모두 끝내면 형이 확인 후 도장을 찍어 줘요.</span>
           </div>
         </section>
 
         <section class="card" aria-label="도장 교환 상점">
           <div class="card-head">
-            <h2 class="card-title">🎁 도장 교환 상점</h2>
+            <h2 class="card-title">도장 상점</h2>
             <span id="shopStampPill" class="pill-stat">보유 0개</span>
           </div>
           <div id="shopItemsList" class="shop-list"></div>
@@ -1663,18 +1664,18 @@
       }
 
       function getLevelInfo(totalStamps) {
-        if (totalStamps >= 50) return 'Lv.5 👑 전설의 공부왕';
-        if (totalStamps >= 30) return 'Lv.4 🔥 공부 히어로';
-        if (totalStamps >= 15) return 'Lv.3 🚀 집중 로켓';
-        if (totalStamps >= 5) return 'Lv.2 ✏️ 연필 탐험가';
-        return 'Lv.1 🌱 공부 새싹';
+        if (totalStamps >= 50) return 'Lv.5 공부왕';
+        if (totalStamps >= 30) return 'Lv.4 히어로';
+        if (totalStamps >= 15) return 'Lv.3 로켓';
+        if (totalStamps >= 5) return 'Lv.2 탐험가';
+        return 'Lv.1 새싹';
       }
 
       function renderHeaderAndCheer() {
         const totalStamps = ((state.boards_done || 0) * 50) + Object.keys(state.stamps || {}).length;
         const lvEl = document.getElementById('levelBadge');
         if (lvEl) lvEl.textContent = getLevelInfo(totalStamps);
-        document.getElementById('streakBadge').textContent = `🔥 연속 ${state.streak_days || 0}일째`;
+        document.getElementById('streakBadge').textContent = `연속 ${state.streak_days || 0}일`;
         const focusMin = Math.floor((state.focus_today_sec || 0) / 60);
         document.getElementById('todayFocusText').textContent = `오늘 집중 ${focusMin}분`;
 
