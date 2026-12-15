@@ -1467,11 +1467,16 @@
             delBtn.className = 'mini-btn danger';
             delBtn.textContent = '삭제';
             delBtn.addEventListener('click', async () => {
+              const prevTasks = state.tasks;
+              state.tasks = (state.tasks || []).filter(t => t.id !== task.id);
+              if (activeTaskId === task.id) activeTaskId = null;
+              renderTasks();
+              showToast('할 일을 지웠어요');
               try {
                 await apiCall('api/tasks/' + encodeURIComponent(task.id), 'DELETE');
-                if (activeTaskId === task.id) activeTaskId = null;
-                showToast('할 일을 지웠어요');
               } catch (err) {
+                state.tasks = prevTasks;
+                renderTasks();
                 showToast(err.message);
               }
             });

@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+import threading
 import time
 import urllib.request
 from datetime import datetime, timezone, timedelta
@@ -41,11 +42,30 @@ def short_date_kst():
     return f"{now.month}/{now.day}"
 
 
+_pg_lock = threading.Lock()
+_pg_conn = None
+_db_initialized = False
+
+
 class DBConn:
     def __init__(self):
+        global _pg_conn
         if DATABASE_URL and psycopg2 is not None:
             self.is_pg = True
-            self.conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+            with _pg_lock:
+                if _pg_conn is None or _pg_conn.closed:
+                    _pg_conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+                else:
+                    try:
+                        with _pg_conn.cursor() as cur:
+                            cur.execute("SELECT 1")
+                    except Exception:
+                        try:
+                            _pg_conn.close()
+                        except Exception:
+                            pass
+                        _pg_conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+                self.conn = _pg_conn
         else:
             self.is_pg = False
             self.conn = sqlite3.connect(DB_PATH, timeout=10)
@@ -73,7 +93,8 @@ class DBConn:
         self.conn.rollback()
 
     def close(self):
-        self.conn.close()
+        if not self.is_pg:
+            self.conn.close()
 
 
 def get_db():
@@ -87,61 +108,70 @@ def set_meta(conn, key, value):
     )
 
 
+_last_checked_date = None
+
+
 def init_db(conn):
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS tasks (
-            id TEXT PRIMARY KEY,
-            subject TEXT NOT NULL,
-            title TEXT NOT NULL,
-            minutes INTEGER NOT NULL DEFAULT 20,
-            done INTEGER NOT NULL DEFAULT 0,
-            memo TEXT NOT NULL DEFAULT '',
-            question TEXT NOT NULL DEFAULT '',
-            focus_added_sec INTEGER NOT NULL DEFAULT 0,
-            sort_order INTEGER NOT NULL DEFAULT 0
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS stamps (
-            slot INTEGER PRIMARY KEY,
-            stamped_date TEXT NOT NULL
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS meta (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        )
-        """
-    )
-    conn.commit()
-
-    if conn.is_pg:
-        for col_sql in (
-            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS memo TEXT NOT NULL DEFAULT ''",
-            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS question TEXT NOT NULL DEFAULT ''",
-            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0",
-        ):
-            conn.execute(col_sql)
-        conn.commit()
-    else:
-        for col_sql in (
-            "ALTER TABLE tasks ADD COLUMN memo TEXT NOT NULL DEFAULT ''",
-            "ALTER TABLE tasks ADD COLUMN question TEXT NOT NULL DEFAULT ''",
-            "ALTER TABLE tasks ADD COLUMN focus_added_sec INTEGER NOT NULL DEFAULT 0",
-        ):
-            try:
-                conn.execute(col_sql)
-                conn.commit()
-            except sqlite3.OperationalError:
-                pass
-
+    global _db_initialized, _last_checked_date
     t_key = today_kst()
+    if _db_initialized and _last_checked_date == t_key:
+        return
+
+    if not _db_initialized:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tasks (
+                id TEXT PRIMARY KEY,
+                subject TEXT NOT NULL,
+                title TEXT NOT NULL,
+                minutes INTEGER NOT NULL DEFAULT 20,
+                done INTEGER NOT NULL DEFAULT 0,
+                memo TEXT NOT NULL DEFAULT '',
+                question TEXT NOT NULL DEFAULT '',
+                focus_added_sec INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS stamps (
+                slot INTEGER PRIMARY KEY,
+                stamped_date TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
+
+        if conn.is_pg:
+            for col_sql in (
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS memo TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS question TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0",
+            ):
+                conn.execute(col_sql)
+            conn.commit()
+        else:
+            for col_sql in (
+                "ALTER TABLE tasks ADD COLUMN memo TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE tasks ADD COLUMN question TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE tasks ADD COLUMN focus_added_sec INTEGER NOT NULL DEFAULT 0",
+            ):
+                try:
+                    conn.execute(col_sql)
+                    conn.commit()
+                except sqlite3.OperationalError:
+                    pass
+        _db_initialized = True
+
     y_key = yesterday_kst()
     row = conn.execute("SELECT value FROM meta WHERE key = 'seeded_v1'").fetchone()
     if row is None:
@@ -178,6 +208,7 @@ def init_db(conn):
             set_meta(conn, "today_stamp_awarded", "0")
             set_meta(conn, "last_active_date", t_key)
             conn.commit()
+    _last_checked_date = t_key
 
 
 def add_one_stamp(conn):
@@ -475,7 +506,13 @@ def api_complete_task(task_id):
             if all_rows and all(r["done"] for r in all_rows):
                 wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
                 if wh_row and wh_row["value"]:
-                    send_discord_webhook(wh_row["value"], all_rows)
+                    wh_url = wh_row["value"]
+                    tasks_copy = [dict(r) for r in all_rows]
+                    threading.Thread(
+                        target=send_discord_webhook,
+                        args=(wh_url, tasks_copy),
+                        daemon=True,
+                    ).start()
 
         return jsonify(read_board(conn))
     finally:
