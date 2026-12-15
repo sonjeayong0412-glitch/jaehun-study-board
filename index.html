@@ -3374,7 +3374,7 @@
         const btn = document.getElementById('themeToggleBtn');
         if (saved === 'light' || saved === 'dark') {
           document.documentElement.setAttribute('data-theme', saved);
-          btn.textContent = saved === 'dark' ? '다크' : '라이트';
+          btn.textContent = saved === 'dark' ? '어둡게' : '밝게';
         } else {
           document.documentElement.removeAttribute('data-theme');
           const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
