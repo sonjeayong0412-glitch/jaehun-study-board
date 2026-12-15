@@ -987,8 +987,8 @@
     .stamp-slot {
       aspect-ratio: 1;
       border-radius: 9px;
-      border: 1px dashed var(--border-strong);
-      background: var(--surface-soft);
+      border: 1px dashed var(--border);
+      background: transparent;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -2801,7 +2801,8 @@
           lbl.textContent = d.label;
           const star = document.createElement('span');
           star.className = 'weekly-day-star';
-          star.textContent = d.awarded ? '⭐' : '·';
+          star.textContent = d.awarded ? '⭐' : '';
+          if (!d.awarded) star.style.minHeight = '15px';
           cell.appendChild(lbl);
           cell.appendChild(star);
           grid.appendChild(cell);
