@@ -1232,21 +1232,21 @@
           </div>
           <div class="timer-wrap">
             <div class="timer-mode-tabs">
-              <button id="modePomodoroBtn" class="timer-mode-tab active" type="button">⏱️ 뽀모도로</button>
-              <button id="modeSubjectBtn" class="timer-mode-tab" type="button">📚 과목별 타이머</button>
+              <button id="modeSubjectBtn" class="timer-mode-tab active" type="button">📚 과목별 타이머</button>
+              <button id="modePomodoroBtn" class="timer-mode-tab" type="button">⏱️ 뽀모도로</button>
             </div>
-            <div id="timerFocusLabel" class="timer-focus-label">자유 집중 모드</div>
+            <div id="timerFocusLabel" class="timer-focus-label">과목별 타이머</div>
             <div class="ring-box">
               <svg class="ring-svg" viewBox="0 0 120 120">
                 <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
                 <circle id="ringProgress" class="ring-fg" cx="60" cy="60" r="52" stroke-dasharray="326.73" stroke-dashoffset="0"></circle>
               </svg>
               <div class="ring-center">
-                <div id="timerDigits" class="timer-digits">20:00</div>
-                <div id="timerSub" class="timer-sub">집중 시작해 볼까?</div>
+                <div id="timerDigits" class="timer-digits">00:00</div>
+                <div id="timerSub" class="timer-sub">공부 시간 재기</div>
               </div>
             </div>
-            <div class="preset-row" id="presetRow">
+            <div class="preset-row hidden" id="presetRow">
               <button class="preset-chip" data-min="5" type="button">5분</button>
               <button class="preset-chip" data-min="10" type="button">10분</button>
               <button class="preset-chip" data-min="15" type="button">15분</button>
@@ -1254,7 +1254,7 @@
               <button class="preset-chip" data-min="25" type="button">25분</button>
               <button class="preset-chip" data-min="30" type="button">30분</button>
             </div>
-            <div class="preset-row hidden" id="subjectRow"></div>
+            <div class="preset-row" id="subjectRow"></div>
             <div class="timer-controls">
               <button id="timerStartBtn" class="timer-btn start" type="button">시작하기</button>
               <button id="timerResetBtn" class="timer-btn reset" type="button">초기화</button>
@@ -2763,7 +2763,7 @@
       applyTheme();
 
       // Timer
-      let timerMode = 'pomodoro'; // 'pomodoro' | 'subject'
+      let timerMode = 'subject'; // 'subject' | 'pomodoro'
       let selectedSubject = '';
       let stopwatchSec = 0;
       let totalSeconds = 20 * 60;
