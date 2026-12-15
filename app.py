@@ -24,7 +24,7 @@ DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
 os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "study.db")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-ADMIN_PIN = os.environ.get("ADMIN_PIN", "1234")
+ADMIN_PIN = os.environ.get("ADMIN_PIN", "0409")
 
 
 def now_kst():
