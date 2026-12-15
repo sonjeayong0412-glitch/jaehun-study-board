@@ -4696,6 +4696,8 @@
             }
           }
         } catch (e) {}
+        // 지운 뒤에는 형 화면의 배너도 0으로 맞춰 둔다
+        if (timerMode === 'subject') pushLiveTimerState(false);
       });
 
       let hasSyncedOnce = false;
