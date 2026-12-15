@@ -4668,7 +4668,7 @@
           btn.textContent = '한 번 더!';
           btn.classList.add('armed');
           clearTimeout(resetArmTimer);
-          resetArmTimer = setTimeout(disarm, 4000);
+          resetArmTimer = setTimeout(disarm, 8000);
           showToast(`한 번 더 누르면 오늘 ${selectedSubject} 기록을 지워요.`);
           updateTimerUI();
           return;
