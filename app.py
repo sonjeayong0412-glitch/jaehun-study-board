@@ -493,7 +493,8 @@ def read_board(conn):
     except Exception:
         live_timer = {}
 
-    # 형에게 보낸 질문: 아직 답하지 않은 것은 날짜와 상관없이, 답한 것은 오늘 것만 보여 준다.
+    # 형에게 보낸 질문: 아직 답하지 않은 것과, 오늘 보드에 남아 있는 할 일의 질문을 보여 준다.
+    # (답변을 기다리거나 답을 다시 보려는 질문이 자정을 넘겼다고 사라지지 않게)
     help_questions = [
         {
             "id": r["id"],
@@ -514,11 +515,13 @@ def read_board(conn):
             SELECT id, task_id, task_title, subject, question_text, question_photo,
                    answer_text, answer_photo, status, created_at, answered_at, date_kst
             FROM help_questions
-            WHERE status = 'pending' OR date_kst = ?
+            WHERE status = 'pending'
+               OR date_kst = ?
+               OR task_id IN (SELECT id FROM tasks WHERE target_date = '' OR target_date <= ?)
             ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC, id DESC
             LIMIT 30
             """,
-            (t_key,),
+            (t_key, t_key),
         ).fetchall()
     ]
 
