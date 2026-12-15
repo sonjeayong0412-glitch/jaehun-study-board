@@ -1118,7 +1118,6 @@
 
       let adminPin = sessionStorage.getItem('jh_admin_pin') || '';
       let isAdmin = Boolean(adminPin);
-      let pendingDeleteId = null;
       let editingTaskId = null;
       let pendingCompleteTask = null;
       let pendingUncompleteTask = null;
@@ -1466,26 +1465,14 @@
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'mini-btn danger';
-            delBtn.textContent = pendingDeleteId === task.id ? '진짜 삭제?' : '삭제';
+            delBtn.textContent = '삭제';
             delBtn.addEventListener('click', async () => {
-              if (pendingDeleteId === task.id) {
-                pendingDeleteId = null;
-                try {
-                  await apiCall('api/tasks/' + encodeURIComponent(task.id), 'DELETE');
-                  if (activeTaskId === task.id) activeTaskId = null;
-                  showToast('할 일을 지웠어요');
-                } catch (err) {
-                  showToast(err.message);
-                }
-              } else {
-                pendingDeleteId = task.id;
-                renderTasks();
-                setTimeout(() => {
-                  if (pendingDeleteId === task.id) {
-                    pendingDeleteId = null;
-                    renderTasks();
-                  }
-                }, 3000);
+              try {
+                await apiCall('api/tasks/' + encodeURIComponent(task.id), 'DELETE');
+                if (activeTaskId === task.id) activeTaskId = null;
+                showToast('할 일을 지웠어요');
+              } catch (err) {
+                showToast(err.message);
               }
             });
             actions.appendChild(delBtn);
