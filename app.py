@@ -1270,10 +1270,12 @@ def api_timer_sync():
     payload = {
         "running": bool(body.get("running", False)),
         "end_at_ms": int(body.get("end_at_ms", 0) or 0),
+        "start_at_ms": int(body.get("start_at_ms", 0) or 0),
         "remaining_sec": max(0, int(body.get("remaining_sec", 0) or 0)),
         "total_sec": max(0, int(body.get("total_sec", 0) or 0)),
         "label": str(body.get("label", "자유 집중 모드")).strip()[:40],
         "is_break": bool(body.get("is_break", False)),
+        "is_stopwatch": bool(body.get("is_stopwatch", False)),
         "updated_at": int(time.time() * 1000),
     }
     conn = get_db()
