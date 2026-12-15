@@ -1037,6 +1037,205 @@
       color: var(--ink-muted);
     }
 
+    /* ── 질문 · 답변 (재훈이 화면: 할 일 카드 안) ── */
+    .qa-block {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .qa-block-head {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      letter-spacing: -0.01em;
+    }
+
+    .qa-q-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .qa-tag {
+      flex-shrink: 0;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: var(--ink-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .qa-q-text {
+      font-size: 12.5px;
+      color: var(--ink);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .qa-wait {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--blue-ink);
+      background: var(--blue-soft);
+      border-radius: 7px;
+      padding: 4px 9px;
+      align-self: flex-start;
+    }
+
+    .qa-wait-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--blue);
+      flex-shrink: 0;
+    }
+
+    .qa-answer {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--blue);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 2px;
+    }
+
+    .qa-answer-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--blue-ink);
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .qa-answer-time {
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .qa-answer-text {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .qa-photo {
+      margin-top: 6px;
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      display: block;
+    }
+
+    /* ── 질문 · 답변 관리 (형 전용) ── */
+    .qa-admin-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-soft);
+      padding: 11px 12px;
+      margin-bottom: 8px;
+    }
+
+    .qa-admin-card.pending {
+      background: var(--surface);
+      border-color: var(--blue);
+      border-left-width: 3px;
+    }
+
+    .qa-admin-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+
+    .qa-admin-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+
+    .qa-admin-time {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .qa-admin-body {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--ink);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      margin-bottom: 6px;
+    }
+
+    .qa-answer-box {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 6px;
+    }
+
+    .qa-answer-input {
+      width: 100%;
+      min-height: 66px;
+      resize: vertical;
+      font-family: var(--font-body);
+      line-height: 1.5;
+    }
+
+    .qa-admin-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .qa-answered-preview {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--blue);
+      border-radius: 8px;
+      padding: 7px 10px;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      margin-bottom: 7px;
+    }
+
+    .qa-admin-empty {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      padding: 10px 2px;
+    }
+
     .hidden {
       display: none !important;
     }
@@ -1311,7 +1510,10 @@
         </div>
       </div>
 
-      <div class="admin-section-title">1. 오늘의 칭찬 도장 · 칭찬 답장 · 스티커</div>
+      <div class="admin-section-title">1. 질문 &amp; 답변 관리</div>
+      <div id="adminQuestionsBox"></div>
+
+      <div class="admin-section-title">2. 오늘의 칭찬 도장 · 칭찬 답장 · 스티커</div>
       <div class="form-row" style="gap: 6px; flex-wrap: wrap;">
         <button class="mini-btn praise-sticker-btn" data-sticker="👍 최고야!" type="button">👍 최고야!</button>
         <button class="mini-btn praise-sticker-btn" data-sticker="🏆 완벽해!" type="button">🏆 완벽해!</button>
@@ -1331,7 +1533,7 @@
         <button id="stampDirectBtn" class="primary-btn" type="button" style="padding: 9px 12px; font-size: 13px;">개수 적용</button>
       </div>
 
-      <div class="admin-section-title">2. 형의 응원 · 보상 목표 수정</div>
+      <div class="admin-section-title">3. 형의 응원 · 보상 목표 수정</div>
       <div class="form-row">
         <input id="cheerInput" class="input input-grow" type="text" maxlength="80" placeholder="응원 한마디" />
         <button id="saveCheerBtn" class="primary-btn" type="button">응원 저장</button>
@@ -1341,7 +1543,7 @@
         <button id="saveRewardBtn" class="primary-btn" type="button">목표 저장</button>
       </div>
 
-      <div class="admin-section-title">3. 할 일 등록 / 초기화</div>
+      <div class="admin-section-title">4. 할 일 등록 / 초기화</div>
       <div class="form-row">
         <select id="newTaskSubj" class="select">
           <option value="수학">수학</option>
@@ -1392,7 +1594,7 @@
         <button id="loadRoutineBtn" class="mini-btn play" type="button" style="flex:1;">기본 루틴 불러오기</button>
       </div>
 
-      <div class="admin-section-title">4. 알림 연동 (디스코드 웹훅 · 동생 문자)</div>
+      <div class="admin-section-title">5. 알림 연동 (디스코드 웹훅 · 동생 문자)</div>
       <div class="form-row">
         <input id="discordWebhookInput" class="input" style="width: 100%;" type="url" maxlength="300" placeholder="디스코드 웹훅 URL (https://discord.com/api/webhooks/...)" />
       </div>
@@ -1406,7 +1608,7 @@
         <a id="smsStampBtn" class="mini-btn" href="#" style="flex: 1; padding: 10px; background: var(--amber-soft); color: var(--amber-ink); border-color: transparent; text-align: center; text-decoration: none;">도장 지급 완료 문자 보내기</a>
       </div>
 
-      <div class="admin-section-title">5. 도장 교환 상점 관리</div>
+      <div class="admin-section-title">6. 도장 교환 상점 관리</div>
       <div id="adminShopRequests" class="shop-list" style="margin-bottom: 8px;"></div>
       <div class="form-row">
         <input id="newShopTitle" class="input input-grow" type="text" maxlength="40" placeholder="보상 이름 (예: 유튜브 20분 추가권)" />
@@ -1415,13 +1617,13 @@
       </div>
       <div id="adminShopItemsList" class="shop-list" style="margin-bottom: 10px;"></div>
 
-      <div class="admin-section-title">6. 지난 학습 기록 (히스토리)</div>
+      <div class="admin-section-title">7. 지난 학습 기록 (히스토리)</div>
       <div class="form-row">
         <button id="toggleHistoryBtn" class="mini-btn" type="button" style="width: 100%; padding: 10px;">지난 기록 보기 펼치기</button>
       </div>
       <div id="adminHistoryBox" class="hidden"></div>
 
-      <div class="admin-section-title">7. 데이터 백업 · 복원</div>
+      <div class="admin-section-title">8. 데이터 백업 · 복원</div>
       <div class="form-row" style="margin-bottom: 0; gap: 8px;">
         <button id="downloadBackupBtn" class="mini-btn" type="button" style="flex:1; padding: 10px; background: var(--blue-soft); color: var(--blue-ink); border-color: transparent;">전체 데이터 백업 (JSON)</button>
         <label class="mini-btn" for="restoreBackupInput" style="flex:1; padding: 10px; background: var(--surface-soft); text-align: center; cursor: pointer;">백업 파일 불러오기 (복원)</label>
@@ -1767,6 +1969,15 @@
       })();
 
       let toastTimer = null;
+      function escapeHtml(value) {
+        return String(value == null ? '' : value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
       function showToast(msg) {
         const el = document.getElementById('toast');
         el.textContent = msg;
@@ -1964,6 +2175,279 @@
         }
       }
 
+      // ── 질문 & 답변 관리 (형 전용) ──
+      // 답변을 쓰는 중에 5초 동기화가 들어와도 입력한 글이 날아가지 않게
+      // 질문별 초안(문구·사진)을 따로 들고 있다가 다시 그린다.
+      const qaDrafts = {};
+      let adminQaSig = '';
+
+      function qaDraftFor(q) {
+        if (!qaDrafts[q.id]) {
+          qaDrafts[q.id] = { text: q.answer_text || '', photo: q.answer_photo || '', photoTouched: false, open: q.status !== 'answered' };
+        }
+        return qaDrafts[q.id];
+      }
+
+      async function submitQuestionAnswer(q, btn) {
+        const draft = qaDraftFor(q);
+        const text = (draft.text || '').trim();
+        if (!text && !draft.photo) {
+          showToast('답변 내용을 적거나 해설 사진을 올려 주세요.');
+          return;
+        }
+        const payload = { answer_text: text };
+        if (draft.photoTouched) payload.answer_photo = draft.photo;
+        if (btn) btn.disabled = true;
+        try {
+          await apiCall('api/admin/questions/' + encodeURIComponent(q.id) + '/answer', 'POST', payload);
+          delete qaDrafts[q.id];
+          adminQaSig = '';
+          renderAdminQuestions(true);
+          playChime();
+          showToast('답변을 보냈어요. 재훈이 화면에 바로 보여요.');
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      async function deleteQuestion(q) {
+        try {
+          await apiCall('api/admin/questions/' + encodeURIComponent(q.id), 'DELETE');
+          delete qaDrafts[q.id];
+          adminQaSig = '';
+          renderAdminQuestions(true);
+          showToast('질문을 정리했어요.');
+        } catch (err) {
+          showToast(err.message);
+        }
+      }
+
+      function buildAdminAnswerForm(q) {
+        const draft = qaDraftFor(q);
+        const form = document.createElement('div');
+        form.className = 'qa-answer-box';
+
+        const ta = document.createElement('textarea');
+        ta.className = 'input qa-answer-input';
+        ta.maxLength = 2000;
+        ta.placeholder = '재훈이에게 보여 줄 답변을 적어 주세요';
+        ta.value = draft.text || '';
+        ta.dataset.qaid = q.id;
+        ta.addEventListener('input', () => { draft.text = ta.value; });
+        form.appendChild(ta);
+
+        const photoRow = document.createElement('div');
+        photoRow.className = 'photo-upload-row';
+        const inputId = 'qaPhotoInput_' + q.id;
+        const label = document.createElement('label');
+        label.className = 'photo-upload-label';
+        label.setAttribute('for', inputId);
+        label.textContent = '해설 사진 첨부 (선택)';
+        const file = document.createElement('input');
+        file.type = 'file';
+        file.id = inputId;
+        file.accept = 'image/*';
+        file.className = 'hidden';
+        const preview = document.createElement('img');
+        preview.className = 'photo-thumb hidden';
+        preview.alt = '해설 사진 미리보기';
+        if (draft.photo) {
+          preview.src = draft.photo;
+          preview.classList.remove('hidden');
+        }
+        file.addEventListener('change', async (e) => {
+          const picked = e.target.files && e.target.files[0];
+          const data = await compressImageFile(picked);
+          if (data) {
+            draft.photo = data;
+            draft.photoTouched = true;
+            preview.src = data;
+            preview.classList.remove('hidden');
+          }
+        });
+        photoRow.appendChild(label);
+        photoRow.appendChild(file);
+        photoRow.appendChild(preview);
+
+        if (draft.photo) {
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'mini-btn';
+          clearBtn.textContent = '사진 빼기';
+          clearBtn.addEventListener('click', () => {
+            draft.photo = '';
+            draft.photoTouched = true;
+            preview.classList.add('hidden');
+            preview.removeAttribute('src');
+          });
+          photoRow.appendChild(clearBtn);
+        }
+        form.appendChild(photoRow);
+
+        const actions = document.createElement('div');
+        actions.className = 'qa-admin-actions';
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'primary-btn';
+        saveBtn.style.cssText = 'padding: 8px 13px; font-size: 13px;';
+        saveBtn.textContent = q.status === 'answered' ? '답변 수정 저장' : '답변 등록';
+        saveBtn.addEventListener('click', () => submitQuestionAnswer(q, saveBtn));
+        actions.appendChild(saveBtn);
+
+        if (q.status === 'answered') {
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'mini-btn';
+          cancelBtn.textContent = '취소';
+          cancelBtn.addEventListener('click', () => {
+            delete qaDrafts[q.id];
+            renderAdminQuestions(true);
+          });
+          actions.appendChild(cancelBtn);
+        }
+        form.appendChild(actions);
+
+        return form;
+      }
+
+      function buildAdminQuestionCard(q) {
+        const draft = qaDraftFor(q);
+        const card = document.createElement('div');
+        card.className = 'qa-admin-card' + (q.status === 'pending' ? ' pending' : '');
+        card.dataset.qid = q.id;
+
+        const head = document.createElement('div');
+        head.className = 'qa-admin-head';
+        const badge = document.createElement('span');
+        badge.className = 'subj-badge';
+        badge.textContent = q.subject || '기타';
+        const title = document.createElement('span');
+        title.className = 'qa-admin-title';
+        title.textContent = q.task_title || '할 일';
+        const time = document.createElement('span');
+        time.className = 'qa-admin-time';
+        time.textContent = q.created_at || '';
+        const status = document.createElement('span');
+        status.className = 'pill-stat' + (q.status === 'pending' ? '' : ' done');
+        status.textContent = q.status === 'pending' ? '미답변' : '답변 완료';
+        head.appendChild(badge);
+        head.appendChild(title);
+        head.appendChild(time);
+        head.appendChild(status);
+        card.appendChild(head);
+
+        const body = document.createElement('div');
+        body.className = 'qa-admin-body';
+        body.textContent = q.question_text || '문제 사진으로 질문했어요.';
+        card.appendChild(body);
+
+        if (q.question_photo) {
+          const ph = document.createElement('img');
+          ph.className = 'qa-photo';
+          ph.src = q.question_photo;
+          ph.alt = '재훈이가 보낸 문제 사진';
+          ph.addEventListener('click', () => openPhotoViewer(q.question_photo));
+          card.appendChild(ph);
+        }
+
+        if (q.status === 'answered' && !draft.open) {
+          const prev = document.createElement('div');
+          prev.className = 'qa-answered-preview';
+          prev.style.marginTop = '6px';
+          prev.textContent = q.answer_text || '(해설 사진으로 답했어요)'; 
+          card.appendChild(prev);
+          if (q.answer_photo) {
+            const ap = document.createElement('img');
+            ap.className = 'qa-photo';
+            ap.src = q.answer_photo;
+            ap.alt = '내가 보낸 해설 사진';
+            ap.addEventListener('click', () => openPhotoViewer(q.answer_photo));
+            card.appendChild(ap);
+          }
+          const row = document.createElement('div');
+          row.className = 'qa-admin-actions';
+          row.style.marginTop = '7px';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'mini-btn play';
+          editBtn.textContent = '답변 수정';
+          editBtn.addEventListener('click', () => {
+            draft.open = true;
+            renderAdminQuestions(true);
+          });
+          row.appendChild(editBtn);
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'mini-btn danger';
+          delBtn.textContent = '질문 삭제';
+          delBtn.addEventListener('click', () => deleteQuestion(q));
+          row.appendChild(delBtn);
+          card.appendChild(row);
+        } else {
+          card.appendChild(buildAdminAnswerForm(q));
+          if (q.status === 'pending') {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'mini-btn danger';
+            delBtn.style.marginTop = '7px';
+            delBtn.textContent = '질문 삭제';
+            delBtn.addEventListener('click', () => deleteQuestion(q));
+            card.appendChild(delBtn);
+          }
+        }
+
+        return card;
+      }
+
+      function renderAdminQuestions(force) {
+        const box = document.getElementById('adminQuestionsBox');
+        if (!box) return;
+        const list = (state.help_questions || []).slice();
+        const sig = list
+          .map(q => [q.id, q.status, q.answered_at || '', q.question_text || '', q.task_title || ''].join('~'))
+          .join('|');
+        if (!force && sig === adminQaSig) return;
+        adminQaSig = sig;
+
+        let focusedQid = null;
+        const act = document.activeElement;
+        if (act && act.dataset && act.dataset.qaid) focusedQid = act.dataset.qaid;
+
+        box.textContent = '';
+        if (list.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'qa-admin-empty';
+          empty.textContent = '아직 재훈이가 보낸 질문이 없어요. 재훈이 화면에서 할 일의 [질문] 버튼을 누르면 여기로 와요.';
+          box.appendChild(empty);
+          return;
+        }
+
+        const pending = list.filter(q => q.status === 'pending');
+        const answered = list.filter(q => q.status !== 'pending');
+        if (pending.length > 0) {
+          pending.forEach(q => box.appendChild(buildAdminQuestionCard(q)));
+        }
+        if (answered.length > 0) {
+          const label = document.createElement('div');
+          label.className = 'admin-section-title';
+          label.style.margin = '12px 0 6px';
+          label.textContent = '답한 질문';
+          box.appendChild(label);
+          answered.forEach(q => box.appendChild(buildAdminQuestionCard(q)));
+        }
+
+        if (focusedQid) {
+          const ta = box.querySelector('textarea[data-qaid="' + focusedQid + '"]');
+          if (ta) {
+            ta.focus();
+            const len = ta.value.length;
+            try { ta.setSelectionRange(len, len); } catch (e) {}
+          }
+        }
+      }
+
       function getLevelTier(totalStamps) {
         if (totalStamps >= 50) return { level: 4, label: 'Lv.4 👑 전설의 공부왕' };
         if (totalStamps >= 25) return { level: 3, label: 'Lv.3 🚀 집중 마스터' };
@@ -2111,6 +2595,122 @@
         }
       }
 
+      // ── 재훈이 화면: 할 일 아래에 보이는 질문 · 형 답변 ──
+      function questionsForTask(taskId) {
+        return (state.help_questions || [])
+          .filter(q => q.task_id === taskId)
+          .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+          .slice(-2);
+      }
+
+      function buildQuestionItem(q) {
+        const wrap = document.createElement('div');
+
+        const qRow = document.createElement('div');
+        qRow.className = 'qa-q-row';
+        const tag = document.createElement('span');
+        tag.className = 'qa-tag';
+        tag.textContent = '내 질문';
+        qRow.appendChild(tag);
+        if (q.question_text) {
+          const qt = document.createElement('span');
+          qt.className = 'qa-q-text';
+          qt.textContent = q.question_text;
+          qRow.appendChild(qt);
+        } else {
+          const qt = document.createElement('span');
+          qt.className = 'qa-q-text';
+          qt.textContent = '문제 사진을 보냈어요.';
+          qRow.appendChild(qt);
+        }
+        wrap.appendChild(qRow);
+
+        if (q.question_photo) {
+          const ph = document.createElement('img');
+          ph.className = 'qa-photo';
+          ph.src = q.question_photo;
+          ph.alt = '내가 보낸 문제 사진';
+          ph.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openPhotoViewer(q.question_photo);
+          });
+          wrap.appendChild(ph);
+        }
+
+        if (q.status === 'answered') {
+          const ans = document.createElement('div');
+          ans.className = 'qa-answer';
+          const label = document.createElement('div');
+          label.className = 'qa-answer-label';
+          const labelText = document.createElement('span');
+          labelText.textContent = '형 답변';
+          label.appendChild(labelText);
+          if (q.answered_at) {
+            const t = document.createElement('span');
+            t.className = 'qa-answer-time';
+            t.textContent = q.answered_at;
+            label.appendChild(t);
+          }
+          ans.appendChild(label);
+          if (q.answer_text) {
+            const at = document.createElement('div');
+            at.className = 'qa-answer-text';
+            at.textContent = q.answer_text;
+            ans.appendChild(at);
+          }
+          if (q.answer_photo) {
+            const ap = document.createElement('img');
+            ap.className = 'qa-photo';
+            ap.src = q.answer_photo;
+            ap.alt = '형이 보낸 해설 사진';
+            ap.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openPhotoViewer(q.answer_photo);
+            });
+            ans.appendChild(ap);
+          }
+          wrap.appendChild(ans);
+        } else {
+          const wait = document.createElement('div');
+          wait.className = 'qa-wait';
+          const dot = document.createElement('span');
+          dot.className = 'qa-wait-dot';
+          const txt = document.createElement('span');
+          txt.textContent = '질문 보냄 · 형 확인 중';
+          wait.appendChild(dot);
+          wait.appendChild(txt);
+          wrap.appendChild(wait);
+        }
+
+        return wrap;
+      }
+
+      function buildQuestionBlock(list, heading) {
+        const block = document.createElement('div');
+        block.className = 'qa-block';
+        // 질문/답변을 누를 때 할 일 완료 창이 같이 뜨지 않게 막는다.
+        block.addEventListener('click', (e) => e.stopPropagation());
+        if (heading) {
+          const head = document.createElement('div');
+          head.className = 'qa-block-head';
+          head.textContent = heading;
+          block.appendChild(head);
+        }
+        list.forEach(q => block.appendChild(buildQuestionItem(q)));
+        return block;
+      }
+
+      function appendOrphanQuestions(container) {
+        const todayIds = new Set((state.tasks || []).map(t => t.id));
+        const orphans = (state.help_questions || []).filter(q => !todayIds.has(q.task_id));
+        if (orphans.length === 0) return;
+        const sorted = orphans
+          .slice()
+          .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+          .slice(0, 3);
+        container.appendChild(buildQuestionBlock(sorted, '형에게 보낸 질문 (지난 할 일)'));
+      }
+
       function renderTasks() {
         const tasks = state.tasks || [];
         const container = document.getElementById('taskList');
@@ -2142,6 +2742,7 @@
           empty.className = 'empty-state';
           empty.textContent = '아직 오늘 할 일이 없어요.';
           container.appendChild(empty);
+          appendOrphanQuestions(container);
           return;
         }
 
@@ -2209,6 +2810,11 @@
             body.appendChild(thumb);
           }
 
+          const taskQuestions = questionsForTask(task.id);
+          if (taskQuestions.length > 0) {
+            body.appendChild(buildQuestionBlock(taskQuestions));
+          }
+
           const actions = document.createElement('div');
           actions.className = 'task-actions';
 
@@ -2262,6 +2868,8 @@
           item.appendChild(actions);
           container.appendChild(item);
         });
+
+        appendOrphanQuestions(container);
       }
 
       let memoPhotoData = '';
@@ -2354,6 +2962,10 @@
       document.getElementById('helpSubmitBtn').addEventListener('click', async () => {
         if (!pendingHelpTask) return;
         const message = document.getElementById('helpMessageInput').value.trim();
+        if (!message && !helpPhotoData) {
+          showToast('어느 부분이 막혔는지 적거나 문제 사진을 올려 주세요.');
+          return;
+        }
         const btn = document.getElementById('helpSubmitBtn');
         btn.disabled = true;
         try {
@@ -2364,7 +2976,7 @@
           pendingHelpTask = null;
           helpPhotoData = '';
           document.getElementById('helpModal').classList.add('hidden');
-          showToast('형에게 질문을 보냈어요.');
+          showToast('질문을 보냈어요. 형이 답하면 할 일 밑에 보여요.');
         } catch (err) {
           showToast(err.message);
         } finally {
@@ -2980,6 +3592,7 @@
 
       function renderAll() {
         renderAdminUI();
+        renderAdminQuestions();
         syncSubjectOptions();
         renderHeaderAndCheer();
         renderTasks();
@@ -3725,22 +4338,44 @@
           const res = await fetch('api/state');
           if (res.ok) {
             const data = await res.json();
-            if (hasSyncedOnce && !isAdmin) {
-              const prevIds = new Set((state.tasks || []).map(t => t.id));
-              const addedTasks = (data.tasks || []).filter(t => !prevIds.has(t.id));
-              const prevStamps = Object.keys(state.stamps || {}).length;
-              const nextStamps = Object.keys(data.stamps || {}).length;
+            if (hasSyncedOnce) {
+              const prevAnswered = new Map(
+                (state.help_questions || [])
+                  .filter(q => q.status === 'answered')
+                  .map(q => [q.id, q.answered_at || ''])
+              );
+              const newAnswers = (data.help_questions || []).filter(q =>
+                q.status === 'answered' &&
+                (!prevAnswered.has(q.id) || prevAnswered.get(q.id) !== (q.answered_at || ''))
+              );
 
-              if (nextStamps > prevStamps || (data.boards_done || 0) > (state.boards_done || 0)) {
+              if (isAdmin) {
+                const prevPending = (state.help_questions || []).filter(q => q.status === 'pending').length;
+                const nextPending = (data.help_questions || []).filter(q => q.status === 'pending').length;
+                if (nextPending > prevPending) {
+                  playChime();
+                  showLiveNotice('재훈이가 새 질문을 보냈어요. 질문 & 답변 관리에서 답해 주세요.');
+                }
+              } else if (newAnswers.length > 0) {
                 playChime();
-                launchConfetti();
-                showLiveNotice('형이 칭찬 도장을 찍어 주었어요.');
-              } else if (addedTasks.length > 0) {
-                playChime();
-                showLiveNotice(`새 할 일이 올라왔어요 · ${addedTasks[0].title}`);
-              } else if (data.cheer_msg && data.cheer_msg !== state.cheer_msg) {
-                playChime();
-                showLiveNotice('형의 새 응원 한마디가 도착했어요.');
+                showLiveNotice('형이 질문에 답장을 남겼어!');
+              } else {
+                const prevIds = new Set((state.tasks || []).map(t => t.id));
+                const addedTasks = (data.tasks || []).filter(t => !prevIds.has(t.id));
+                const prevStamps = Object.keys(state.stamps || {}).length;
+                const nextStamps = Object.keys(data.stamps || {}).length;
+
+                if (nextStamps > prevStamps || (data.boards_done || 0) > (state.boards_done || 0)) {
+                  playChime();
+                  launchConfetti();
+                  showLiveNotice('형이 칭찬 도장을 찍어 주었어요.');
+                } else if (addedTasks.length > 0) {
+                  playChime();
+                  showLiveNotice(`새 할 일이 올라왔어요 · ${addedTasks[0].title}`);
+                } else if (data.cheer_msg && data.cheer_msg !== state.cheer_msg) {
+                  playChime();
+                  showLiveNotice('형의 새 응원 한마디가 도착했어요.');
+                }
               }
             }
             hasSyncedOnce = true;

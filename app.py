@@ -232,6 +232,24 @@ def init_db(conn):
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS help_questions (
+                id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL DEFAULT '',
+                task_title TEXT NOT NULL DEFAULT '',
+                subject TEXT NOT NULL DEFAULT '',
+                question_text TEXT NOT NULL DEFAULT '',
+                question_photo TEXT NOT NULL DEFAULT '',
+                answer_text TEXT NOT NULL DEFAULT '',
+                answer_photo TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL,
+                answered_at TEXT NOT NULL DEFAULT '',
+                date_kst TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS task_history (
                 record_date TEXT NOT NULL,
                 task_id TEXT NOT NULL,
@@ -475,6 +493,35 @@ def read_board(conn):
     except Exception:
         live_timer = {}
 
+    # 형에게 보낸 질문: 아직 답하지 않은 것은 날짜와 상관없이, 답한 것은 오늘 것만 보여 준다.
+    help_questions = [
+        {
+            "id": r["id"],
+            "task_id": r["task_id"] or "",
+            "task_title": r["task_title"] or "",
+            "subject": r["subject"] or "",
+            "question_text": r["question_text"] or "",
+            "question_photo": r["question_photo"] or "",
+            "answer_text": r["answer_text"] or "",
+            "answer_photo": r["answer_photo"] or "",
+            "status": r["status"] or "pending",
+            "created_at": r["created_at"] or "",
+            "answered_at": r["answered_at"] or "",
+            "date_kst": r["date_kst"] or "",
+        }
+        for r in conn.execute(
+            """
+            SELECT id, task_id, task_title, subject, question_text, question_photo,
+                   answer_text, answer_photo, status, created_at, answered_at, date_kst
+            FROM help_questions
+            WHERE status = 'pending' OR date_kst = ?
+            ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC, id DESC
+            LIMIT 30
+            """,
+            (t_key,),
+        ).fetchall()
+    ]
+
     return {
         "tasks": tasks,
         "upcoming_tasks": upcoming_tasks,
@@ -496,6 +543,7 @@ def read_board(conn):
             "date": meta.get("praise_date", ""),
         },
         "routine_count": routine_count,
+        "help_questions": help_questions,
         "live_timer": live_timer,
         "cheer_msg": meta.get("cheer_msg", "재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍"),
         "reward_goal": meta.get("reward_goal", "도장 50개 모으면: 멋진 선물 & 특별 외식!"),
@@ -906,6 +954,18 @@ def api_complete_task(task_id):
         conn.close()
 
 
+def public_admin_url():
+    """디스코드 메시지에 넣을 관리자 모드 주소 (Render 같은 프록시 뒤에서도 https 유지)."""
+    try:
+        proto = request.headers.get("X-Forwarded-Proto") or request.scheme or "http"
+        host = request.headers.get("X-Forwarded-Host") or request.host or ""
+        if not host:
+            return ""
+        return f"{proto.split(',')[0].strip()}://{host.split(',')[0].strip()}/?admin=true"
+    except Exception:
+        return ""
+
+
 @app.post("/api/tasks/<task_id>/help")
 def api_help_task(task_id):
     body = request.get_json(silent=True) or {}
@@ -913,6 +973,8 @@ def api_help_task(task_id):
     photo_data = str(body.get("photo_data", "")).strip()
     if len(photo_data) > 450000 or (photo_data and not photo_data.startswith("data:image/")):
         photo_data = ""
+    if not message and not photo_data:
+        return jsonify(ok=False, error="어느 부분이 막혔는지 적거나 문제 사진을 올려 주세요."), 400
 
     conn = get_db()
     try:
@@ -920,20 +982,102 @@ def api_help_task(task_id):
         row = conn.execute("SELECT subject, title FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if row is None:
             return jsonify(ok=False, error="할 일을 찾지 못했어요."), 404
+
+        qid = f"q_{int(time.time() * 1000)}"
+        created_at = now_kst().strftime("%Y-%m-%d %H:%M")
+        subject = row["subject"] or ""
+        task_title = row["title"] or ""
+        conn.execute(
+            "INSERT INTO help_questions (id, task_id, task_title, subject, question_text, question_photo, answer_text, answer_photo, status, created_at, answered_at, date_kst) VALUES (?, ?, ?, ?, ?, ?, '', '', 'pending', ?, '', ?)",
+            (qid, task_id, task_title, subject, message, photo_data, created_at, today_kst()),
+        )
+        conn.commit()
+
         wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
         if wh_row and wh_row["value"]:
             lines = [
-                "🙋 재훈이가 공부하다가 형에게 도움을 요청했어요!",
-                f"- **[{row['subject']}] {row['title']}**",
+                "🙋 재훈이 질문이 도착했어요.",
+                f"- **[{subject}] {task_title}**",
             ]
             if message:
                 lines.append(f"💬 질문: {message}")
+            else:
+                lines.append("💬 질문: (문제 사진으로 보냈어요)")
+            admin_url = public_admin_url()
+            if admin_url:
+                lines.append(f"👉 관리자 모드에서 바로 답하기: {admin_url}")
             threading.Thread(
                 target=send_discord_text,
                 args=(wh_row["value"], "\n".join(lines), photo_data),
                 daemon=True,
             ).start()
-        return jsonify(ok=True)
+
+        data = read_board(conn)
+        data["question"] = {
+            "id": qid,
+            "task_id": task_id,
+            "task_title": task_title,
+            "subject": subject,
+            "question_text": message,
+            "question_photo": photo_data,
+            "status": "pending",
+            "created_at": created_at,
+        }
+        return jsonify(data)
+    finally:
+        conn.close()
+
+
+@app.post("/api/admin/questions/<qid>/answer")
+def api_admin_answer_question(qid):
+    err = require_admin()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    answer_text = str(body.get("answer_text", "")).strip()[:2000]
+    answer_photo = str(body.get("answer_photo", "")).strip()
+    if len(answer_photo) > 450000 or (answer_photo and not answer_photo.startswith("data:image/")):
+        answer_photo = ""
+
+    conn = get_db()
+    try:
+        init_db(conn)
+        row = conn.execute(
+            "SELECT id, answer_photo FROM help_questions WHERE id = ?", (qid,)
+        ).fetchone()
+        if row is None:
+            return jsonify(ok=False, error="질문을 찾지 못했어요."), 404
+
+        # 사진을 새로 올리지 않았으면 원래 답변 사진은 그대로 둔다.
+        if "answer_photo" not in body:
+            answer_photo = row["answer_photo"] or ""
+        if not answer_text and not answer_photo:
+            return jsonify(ok=False, error="답변 내용을 적거나 해설 사진을 올려 주세요."), 400
+
+        answered_at = now_kst().strftime("%Y-%m-%d %H:%M")
+        conn.execute(
+            "UPDATE help_questions SET answer_text = ?, answer_photo = ?, status = 'answered', answered_at = ? WHERE id = ?",
+            (answer_text, answer_photo, answered_at, qid),
+        )
+        conn.commit()
+        data = read_board(conn)
+        data["answered_question"] = qid
+        return jsonify(data)
+    finally:
+        conn.close()
+
+
+@app.delete("/api/admin/questions/<qid>")
+def api_admin_delete_question(qid):
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        init_db(conn)
+        conn.execute("DELETE FROM help_questions WHERE id = ?", (qid,))
+        conn.commit()
+        return jsonify(read_board(conn))
     finally:
         conn.close()
 
@@ -1518,7 +1662,7 @@ def api_admin_backup():
     try:
         init_db(conn)
         backup = {
-            "version": 1,
+            "version": 2,
             "exported_at": now_kst().strftime("%Y-%m-%d %H:%M:%S"),
             "tasks": [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY sort_order ASC, id ASC").fetchall()],
             "stamps": [dict(r) for r in conn.execute("SELECT * FROM stamps ORDER BY slot ASC").fetchall()],
@@ -1529,6 +1673,7 @@ def api_admin_backup():
             "routine_tasks": [dict(r) for r in conn.execute("SELECT * FROM routine_tasks ORDER BY sort_order ASC, id ASC").fetchall()],
             "task_history": [dict(r) for r in conn.execute("SELECT * FROM task_history ORDER BY record_date DESC, completed_at DESC").fetchall()],
             "coupons": [dict(r) for r in conn.execute("SELECT * FROM coupons ORDER BY acquired_at DESC, id DESC").fetchall()],
+            "help_questions": [dict(r) for r in conn.execute("SELECT * FROM help_questions ORDER BY created_at DESC, id DESC").fetchall()],
         }
         return jsonify(ok=True, backup=backup)
     finally:
@@ -1549,7 +1694,7 @@ def api_admin_restore():
     conn = get_db()
     try:
         init_db(conn)
-        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history", "coupons"):
+        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history", "coupons", "help_questions"):
             conn.execute(f"DELETE FROM {tbl}")
 
         for r in backup.get("tasks", []):
@@ -1636,6 +1781,25 @@ def api_admin_restore():
                     str(r.get("status", "active")),
                     str(r.get("acquired_at", "")),
                     str(r.get("used_at", "")),
+                ),
+            )
+
+        for r in backup.get("help_questions", []):
+            conn.execute(
+                "INSERT INTO help_questions (id, task_id, task_title, subject, question_text, question_photo, answer_text, answer_photo, status, created_at, answered_at, date_kst) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(r["id"]),
+                    str(r.get("task_id", "")),
+                    str(r.get("task_title", "")),
+                    str(r.get("subject", "")),
+                    str(r.get("question_text", "")),
+                    str(r.get("question_photo", "")),
+                    str(r.get("answer_text", "")),
+                    str(r.get("answer_photo", "")),
+                    str(r.get("status", "pending")),
+                    str(r.get("created_at", "")),
+                    str(r.get("answered_at", "")),
+                    str(r.get("date_kst", "")),
                 ),
             )
 
