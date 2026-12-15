@@ -271,13 +271,25 @@ def read_board(conn):
     }
 
 
-def send_discord_webhook(webhook_url, tasks):
+def send_discord_webhook(webhook_url, tasks, completed_task=None):
     if not webhook_url or not webhook_url.startswith("http"):
         return False, "웹훅 URL이 올바르지 않아요."
-    lines = ["🎉 재훈이가 오늘 할 일을 모두 완료했습니다! 답변을 확인하고 칭찬 도장을 찍어주세요.\n"]
-    for t in tasks:
-        memo_text = t["memo"] or "(답변 없음)"
-        lines.append(f"- **[{t['subject']}] {t['title']}**: {memo_text}")
+    done_count = sum(1 for t in tasks if t["done"])
+    total_count = len(tasks)
+    if total_count > 0 and done_count == total_count:
+        lines = [f"🎉 재훈이가 오늘 할 일을 모두 완료했습니다! ({done_count}/{total_count}) 답변을 확인하고 칭찬 도장을 찍어주세요.\n"]
+        for t in tasks:
+            memo_text = t["memo"] or "(답변 없음)"
+            lines.append(f"- **[{t['subject']}] {t['title']}**: {memo_text}")
+    elif completed_task is not None:
+        memo_text = completed_task.get("memo") or "(답변 없음)"
+        lines = [
+            f"✅ 재훈이가 할 일을 완료했어요! ({done_count}/{total_count})",
+            f"- **[{completed_task['subject']}] {completed_task['title']}**",
+            f"📝 답변: {memo_text}",
+        ]
+    else:
+        return False, "보낼 내용이 없어요."
     payload = json.dumps({"content": "\n".join(lines)[:1900]}).encode("utf-8")
     req = urllib.request.Request(
         webhook_url,
@@ -501,18 +513,18 @@ def api_complete_task(task_id):
             conn.commit()
 
             all_rows = conn.execute(
-                "SELECT subject, title, done, memo FROM tasks ORDER BY sort_order ASC, id ASC"
+                "SELECT id, subject, title, done, memo FROM tasks ORDER BY sort_order ASC, id ASC"
             ).fetchall()
-            if all_rows and all(r["done"] for r in all_rows):
-                wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
-                if wh_row and wh_row["value"]:
-                    wh_url = wh_row["value"]
-                    tasks_copy = [dict(r) for r in all_rows]
-                    threading.Thread(
-                        target=send_discord_webhook,
-                        args=(wh_url, tasks_copy),
-                        daemon=True,
-                    ).start()
+            wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
+            if wh_row and wh_row["value"]:
+                wh_url = wh_row["value"]
+                tasks_copy = [dict(r) for r in all_rows]
+                completed_copy = next((t for t in tasks_copy if t["id"] == task_id), None)
+                threading.Thread(
+                    target=send_discord_webhook,
+                    args=(wh_url, tasks_copy, completed_copy),
+                    daemon=True,
+                ).start()
 
         return jsonify(read_board(conn))
     finally:
