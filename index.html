@@ -1088,10 +1088,17 @@
       <div class="form-row">
         <input id="newTaskQuestion" class="input" style="width: 100%;" type="text" maxlength="100" placeholder="완료 확인 질문 (예: 오늘 푼 문제 중 가장 어려웠던 번호는?)" />
       </div>
+      <div class="form-row" style="align-items: center; gap: 6px;">
+        <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted);">날짜:</span>
+        <button id="dateTodayChip" class="mini-btn play" type="button">오늘</button>
+        <button id="dateTomorrowChip" class="mini-btn" type="button">내일</button>
+        <input id="newTaskDate" class="select" type="date" />
+      </div>
       <div class="form-row" style="justify-content: space-between; align-items: center;">
         <button id="resetChecksBtn" class="mini-btn" type="button">오늘 체크 & 도장 지급 초기화</button>
         <button id="addTaskBtn" class="primary-btn" type="button">+ 할 일 추가</button>
       </div>
+      <div id="upcomingTasksBox" class="hidden" style="margin-bottom: 10px;"></div>
       <div class="form-row" style="gap: 8px;">
         <button id="saveRoutineBtn" class="mini-btn" type="button" style="flex:1; background: var(--surface-soft);">📋 기본 루틴으로 저장</button>
         <button id="loadRoutineBtn" class="mini-btn" type="button" style="flex:1; background: var(--mint-soft); color: var(--mint); border-color: transparent;">📥 기본 루틴 불러오기</button>
@@ -1278,7 +1285,11 @@
         </select>
       </div>
       <input id="editTaskTitle" class="input" style="width: 100%; margin-bottom: 8px;" type="text" maxlength="60" placeholder="할 일 내용" />
-      <input id="editTaskQuestion" class="input" style="width: 100%;" type="text" maxlength="100" placeholder="완료 확인 질문" />
+      <input id="editTaskQuestion" class="input" style="width: 100%; margin-bottom: 8px;" type="text" maxlength="100" placeholder="완료 확인 질문" />
+      <div class="form-row" style="margin-bottom: 0; align-items: center;">
+        <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted);">날짜:</span>
+        <input id="editTaskDate" class="select input-grow" type="date" />
+      </div>
       <div class="modal-actions">
         <button id="editTaskCancelBtn" class="mini-btn" type="button">취소</button>
         <button id="editTaskSaveBtn" class="primary-btn" type="button">저장</button>
@@ -1773,10 +1784,99 @@
         }
       });
 
+      function getKstDateStr(offsetDays = 0) {
+        const now = new Date(Date.now() + 9 * 3600 * 1000 + offsetDays * 86400 * 1000);
+        return now.toISOString().slice(0, 10);
+      }
+
+      const newTaskDateEl = document.getElementById('newTaskDate');
+      const dateTodayChip = document.getElementById('dateTodayChip');
+      const dateTomorrowChip = document.getElementById('dateTomorrowChip');
+      if (newTaskDateEl && !newTaskDateEl.value) {
+        newTaskDateEl.value = getKstDateStr(0);
+      }
+      function updateDateChips() {
+        const todayStr = state.today_date || getKstDateStr(0);
+        const tomStr = getKstDateStr(1);
+        dateTodayChip.classList.toggle('play', newTaskDateEl.value === todayStr);
+        dateTomorrowChip.classList.toggle('play', newTaskDateEl.value === tomStr);
+      }
+      dateTodayChip.addEventListener('click', () => {
+        newTaskDateEl.value = state.today_date || getKstDateStr(0);
+        updateDateChips();
+      });
+      dateTomorrowChip.addEventListener('click', () => {
+        newTaskDateEl.value = getKstDateStr(1);
+        updateDateChips();
+      });
+      newTaskDateEl.addEventListener('change', updateDateChips);
+
+      function renderUpcomingTasks() {
+        const box = document.getElementById('upcomingTasksBox');
+        if (!box) return;
+        const upcoming = state.upcoming_tasks || [];
+        if (!isAdmin || !upcoming.length) {
+          box.classList.add('hidden');
+          box.textContent = '';
+          return;
+        }
+        box.classList.remove('hidden');
+        box.textContent = '';
+        const hdr = document.createElement('div');
+        hdr.className = 'admin-section-title';
+        hdr.style.marginTop = '6px';
+        hdr.textContent = `📅 미리 등록된 다음 날 할 일 (${upcoming.length}개 · 동생 화면엔 당일만 표시)`;
+        box.appendChild(hdr);
+
+        const list = document.createElement('div');
+        list.className = 'shop-list';
+        upcoming.forEach(task => {
+          const row = document.createElement('div');
+          row.className = 'shop-item';
+          const info = document.createElement('div');
+          const t = document.createElement('div');
+          t.className = 'shop-item-title';
+          t.textContent = `[${task.target_date}] [${task.subject}] ${task.title} (${task.minutes}분)`;
+          info.appendChild(t);
+          if (task.question) {
+            const q = document.createElement('div');
+            q.style.cssText = 'font-size:11px; color:var(--ink-muted); margin-top:2px;';
+            q.textContent = `❓ ${task.question}`;
+            info.appendChild(q);
+          }
+
+          const btns = document.createElement('div');
+          btns.style.cssText = 'display:flex; gap:4px; flex-shrink:0;';
+          const editB = document.createElement('button');
+          editB.type = 'button';
+          editB.className = 'mini-btn';
+          editB.textContent = '수정';
+          editB.addEventListener('click', () => openEditTaskModal(task));
+
+          const delB = document.createElement('button');
+          delB.type = 'button';
+          delB.className = 'mini-btn danger';
+          delB.textContent = '삭제';
+          delB.addEventListener('click', async () => {
+            try {
+              await apiCall('api/tasks/' + encodeURIComponent(task.id), 'DELETE');
+              showToast('예약 할 일을 지웠어요');
+            } catch (err) { showToast(err.message); }
+          });
+
+          btns.appendChild(editB);
+          btns.appendChild(delB);
+          row.appendChild(info);
+          row.appendChild(btns);
+          list.appendChild(row);
+        });
+        box.appendChild(list);
+      }
+
       function syncSubjectOptions() {
         const base = ['수학', '국어', '영어', '독서', '숙제', '기타'];
         const extra = [];
-        (state.tasks || []).forEach(t => {
+        (state.tasks || []).concat(state.upcoming_tasks || []).forEach(t => {
           const s = (t.subject || '').trim();
           if (s && !base.includes(s) && !extra.includes(s)) extra.push(s);
         });
@@ -1833,6 +1933,7 @@
         document.getElementById('editTaskMin').value = String(task.minutes || 20);
         document.getElementById('editTaskTitle').value = task.title || '';
         document.getElementById('editTaskQuestion').value = task.question || '';
+        document.getElementById('editTaskDate').value = task.target_date || state.today_date || getKstDateStr(0);
         document.getElementById('editTaskModal').classList.remove('hidden');
       }
 
@@ -1850,9 +1951,10 @@
         const minutes = parseInt(document.getElementById('editTaskMin').value, 10) || 20;
         const title = document.getElementById('editTaskTitle').value.trim();
         const question = document.getElementById('editTaskQuestion').value.trim();
+        const target_date = document.getElementById('editTaskDate').value || state.today_date || getKstDateStr(0);
         if (!title) return;
         try {
-          await apiCall('api/tasks/' + encodeURIComponent(editingTaskId), 'PUT', { subject, minutes, title, question });
+          await apiCall('api/tasks/' + encodeURIComponent(editingTaskId), 'PUT', { subject, minutes, title, question, target_date });
           editingTaskId = null;
           document.getElementById('editTaskModal').classList.add('hidden');
           showToast('할 일을 수정했어요!');
@@ -2093,6 +2195,7 @@
         syncSubjectOptions();
         renderHeaderAndCheer();
         renderTasks();
+        renderUpcomingTasks();
         renderWeeklyCalendar();
         renderStamps();
         renderShop();
@@ -2144,13 +2247,14 @@
         const title = titleInput.value.trim();
         const question = qInput.value.trim();
         const minutes = parseInt(document.getElementById('newTaskMin').value, 10) || 20;
+        const target_date = newTaskDateEl.value || state.today_date || getKstDateStr(0);
         if (!title) {
           showToast('할 일 내용을 써 주세요!');
           titleInput.focus();
           return;
         }
         try {
-          await apiCall('api/tasks', 'POST', { subject: subj, title, minutes, question });
+          await apiCall('api/tasks', 'POST', { subject: subj, title, minutes, question, target_date });
           titleInput.value = '';
           qInput.value = '';
           if (selEl.value === '__custom__') {
@@ -2158,7 +2262,8 @@
             customSubjEl.classList.add('hidden');
             selEl.value = subj;
           }
-          showToast('할 일을 추가했어요!');
+          const todayStr = state.today_date || getKstDateStr(0);
+          showToast(target_date > todayStr ? `${target_date} 할 일을 미리 등록했어요! 📅` : '할 일을 추가했어요!');
         } catch (err) { showToast(err.message); }
       });
 

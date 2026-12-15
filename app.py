@@ -147,7 +147,8 @@ def init_db(conn):
                 memo TEXT NOT NULL DEFAULT '',
                 question TEXT NOT NULL DEFAULT '',
                 focus_added_sec INTEGER NOT NULL DEFAULT 0,
-                sort_order INTEGER NOT NULL DEFAULT 0
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                target_date TEXT NOT NULL DEFAULT ''
             )
             """
         )
@@ -231,6 +232,7 @@ def init_db(conn):
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS memo TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS question TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_date TEXT NOT NULL DEFAULT ''",
             ):
                 conn.execute(col_sql)
             conn.commit()
@@ -239,24 +241,27 @@ def init_db(conn):
                 "ALTER TABLE tasks ADD COLUMN memo TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN question TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN focus_added_sec INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE tasks ADD COLUMN target_date TEXT NOT NULL DEFAULT ''",
             ):
                 try:
                     conn.execute(col_sql)
                     conn.commit()
                 except sqlite3.OperationalError:
                     pass
+        conn.execute("UPDATE tasks SET target_date = ? WHERE target_date = ''", (t_key,))
+        conn.commit()
         _db_initialized = True
 
     y_key = yesterday_kst()
     row = conn.execute("SELECT value FROM meta WHERE key = 'seeded_v1'").fetchone()
     if row is None:
         starter_tasks = [
-            ("1", "수학", "수학 문제집 2쪽 풀기", 20, 0, "", "오늘 푼 문제 중 가장 어려웠던 번호나 개념은?", 0, 1),
-            ("2", "영어", "영어 단어 10개 소리 내어 읽기", 15, 0, "", "오늘 외운 영어 단어 1개와 뜻을 적어줘!", 0, 2),
-            ("3", "독서", "책 20분 읽기", 20, 0, "", "오늘 읽은 내용 중 가장 기억에 남는 장면은?", 0, 3),
+            ("1", "수학", "수학 문제집 2쪽 풀기", 20, 0, "", "오늘 푼 문제 중 가장 어려웠던 번호나 개념은?", 0, 1, t_key),
+            ("2", "영어", "영어 단어 10개 소리 내어 읽기", 15, 0, "", "오늘 외운 영어 단어 1개와 뜻을 적어줘!", 0, 2, t_key),
+            ("3", "독서", "책 20분 읽기", 20, 0, "", "오늘 읽은 내용 중 가장 기억에 남는 장면은?", 0, 3, t_key),
         ]
         conn.executemany(
-            "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+            "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order, target_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
             starter_tasks,
         )
         set_meta(conn, "cheer_msg", "재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍")
@@ -275,7 +280,15 @@ def init_db(conn):
             set_meta(conn, "last_active_date", t_key)
             conn.commit()
         elif last_row["value"] != t_key:
-            conn.execute("UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0")
+            pre_row = conn.execute("SELECT COUNT(*) AS c FROM tasks WHERE target_date = ?", (t_key,)).fetchone()
+            has_pre = int(pre_row["c"] if pre_row else 0) > 0
+            if has_pre:
+                conn.execute("DELETE FROM tasks WHERE target_date = '' OR target_date < ?", (t_key,))
+            else:
+                conn.execute(
+                    "UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0, target_date = ? WHERE target_date = '' OR target_date < ?",
+                    (t_key, t_key),
+                )
             streak_row = conn.execute("SELECT value FROM meta WHERE key = 'last_streak_date'").fetchone()
             last_streak = streak_row["value"] if streak_row else ""
             if last_streak not in (t_key, y_key):
@@ -321,6 +334,7 @@ def add_one_stamp(conn):
 
 
 def read_board(conn):
+    t_key = today_kst()
     tasks = [
         {
             "id": r["id"],
@@ -331,9 +345,28 @@ def read_board(conn):
             "memo": r["memo"] or "",
             "question": r["question"] or "",
             "order": r["sort_order"],
+            "target_date": r["target_date"] or t_key,
         }
         for r in conn.execute(
-            "SELECT id, subject, title, minutes, done, memo, question, sort_order FROM tasks ORDER BY sort_order ASC, id ASC"
+            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
+            (t_key,),
+        ).fetchall()
+    ]
+    upcoming_tasks = [
+        {
+            "id": r["id"],
+            "subject": r["subject"],
+            "title": r["title"],
+            "minutes": r["minutes"],
+            "done": bool(r["done"]),
+            "memo": r["memo"] or "",
+            "question": r["question"] or "",
+            "order": r["sort_order"],
+            "target_date": r["target_date"],
+        }
+        for r in conn.execute(
+            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date FROM tasks WHERE target_date > ? ORDER BY target_date ASC, sort_order ASC, id ASC",
+            (t_key,),
         ).fetchall()
     ]
     stamps = {}
@@ -379,6 +412,8 @@ def read_board(conn):
 
     return {
         "tasks": tasks,
+        "upcoming_tasks": upcoming_tasks,
+        "today_date": t_key,
         "stamps": stamps,
         "weekly_days": weekly_days,
         "weekly_success_count": sum(1 for d in weekly_days if d["awarded"]),
@@ -565,6 +600,7 @@ def api_add_task():
     subject = str(body.get("subject", "기타")).strip() or "기타"
     minutes = max(1, min(180, int(body.get("minutes", 20) or 20)))
     question = str(body.get("question", "")).strip()[:100]
+    target_date = str(body.get("target_date", "")).strip()[:10] or today_kst()
     task_id = str(int(time.time() * 1000))
 
     conn = get_db()
@@ -573,8 +609,8 @@ def api_add_task():
         max_row = conn.execute("SELECT COALESCE(MAX(sort_order), 0) AS m FROM tasks").fetchone()
         max_order = int(max_row["m"] if max_row else 0)
         conn.execute(
-            "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order) VALUES (?, ?, ?, ?, 0, '', ?, 0, ?)",
-            (task_id, subject, title, minutes, question, max_order + 1),
+            "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order, target_date) VALUES (?, ?, ?, ?, 0, '', ?, 0, ?, ?)",
+            (task_id, subject, title, minutes, question, max_order + 1, target_date),
         )
         conn.commit()
         return jsonify(read_board(conn))
@@ -594,13 +630,14 @@ def api_edit_task(task_id):
     subject = str(body.get("subject", "기타")).strip() or "기타"
     minutes = max(1, min(180, int(body.get("minutes", 20) or 20)))
     question = str(body.get("question", "")).strip()[:100]
+    target_date = str(body.get("target_date", "")).strip()[:10] or today_kst()
 
     conn = get_db()
     try:
         init_db(conn)
         conn.execute(
-            "UPDATE tasks SET subject = ?, title = ?, minutes = ?, question = ? WHERE id = ?",
-            (subject, title, minutes, question, task_id),
+            "UPDATE tasks SET subject = ?, title = ?, minutes = ?, question = ?, target_date = ? WHERE id = ?",
+            (subject, title, minutes, question, target_date, task_id),
         )
         conn.commit()
         return jsonify(read_board(conn))
@@ -670,7 +707,8 @@ def api_complete_task(task_id):
             conn.commit()
 
             all_rows = conn.execute(
-                "SELECT id, subject, title, done, memo FROM tasks ORDER BY sort_order ASC, id ASC"
+                "SELECT id, subject, title, done, memo FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
+                (t_key,),
             ).fetchall()
             wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
             if wh_row and wh_row["value"]:
@@ -740,7 +778,8 @@ def api_reset_tasks():
     conn = get_db()
     try:
         init_db(conn)
-        conn.execute("UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0")
+        t_key = today_kst()
+        conn.execute("UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0 WHERE target_date = '' OR target_date <= ?", (t_key,))
         set_meta(conn, "today_stamp_awarded", "0")
         conn.commit()
         return jsonify(read_board(conn))
@@ -1067,8 +1106,10 @@ def api_routine_save():
     conn = get_db()
     try:
         init_db(conn)
+        t_key = today_kst()
         rows = conn.execute(
-            "SELECT id, subject, title, minutes, question, sort_order FROM tasks ORDER BY sort_order ASC, id ASC"
+            "SELECT id, subject, title, minutes, question, sort_order FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
+            (t_key,),
         ).fetchall()
         conn.execute("DELETE FROM routine_tasks")
         for idx, r in enumerate(rows, start=1):
@@ -1097,12 +1138,13 @@ def api_routine_load():
         ).fetchall()
         if not rows:
             return jsonify(ok=False, error="저장된 기본 루틴이 아직 없어요!"), 400
-        conn.execute("DELETE FROM tasks")
+        t_key = today_kst()
+        conn.execute("DELETE FROM tasks WHERE target_date = '' OR target_date <= ?", (t_key,))
         base_ts = int(time.time() * 1000)
         for idx, r in enumerate(rows, start=1):
             conn.execute(
-                "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order) VALUES (?, ?, ?, ?, 0, '', ?, 0, ?)",
-                (f"{base_ts}_{idx}", r["subject"], r["title"], int(r["minutes"] or 20), r["question"] or "", idx),
+                "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order, target_date) VALUES (?, ?, ?, ?, 0, '', ?, 0, ?, ?)",
+                (f"{base_ts}_{idx}", r["subject"], r["title"], int(r["minutes"] or 20), r["question"] or "", idx, t_key),
             )
         set_meta(conn, "today_stamp_awarded", "0")
         conn.commit()
