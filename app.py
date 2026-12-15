@@ -425,6 +425,10 @@ def read_board(conn):
     ]
     routine_count_row = conn.execute("SELECT COUNT(*) AS c FROM routine_tasks").fetchone()
     routine_count = int(routine_count_row["c"] if routine_count_row else 0)
+    try:
+        live_timer = json.loads(meta.get("live_timer", "{}") or "{}")
+    except Exception:
+        live_timer = {}
 
     return {
         "tasks": tasks,
@@ -436,6 +440,7 @@ def read_board(conn):
         "shop_items": shop_items,
         "shop_redemptions": shop_redemptions,
         "routine_count": routine_count,
+        "live_timer": live_timer,
         "cheer_msg": meta.get("cheer_msg", "재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍"),
         "reward_goal": meta.get("reward_goal", "도장 50개 모으면: 멋진 선물 & 특별 외식!"),
         "boards_done": int(meta.get("boards_done", "0") or "0"),
@@ -1255,6 +1260,28 @@ def api_admin_history():
             })
         days = [{"date": d, "items": items} for d, items in sorted(grouped.items(), reverse=True)]
         return jsonify(ok=True, days=days)
+    finally:
+        conn.close()
+
+
+@app.post("/api/timer/sync")
+def api_timer_sync():
+    body = request.get_json(silent=True) or {}
+    payload = {
+        "running": bool(body.get("running", False)),
+        "end_at_ms": int(body.get("end_at_ms", 0) or 0),
+        "remaining_sec": max(0, int(body.get("remaining_sec", 0) or 0)),
+        "total_sec": max(0, int(body.get("total_sec", 0) or 0)),
+        "label": str(body.get("label", "자유 집중 모드")).strip()[:40],
+        "is_break": bool(body.get("is_break", False)),
+        "updated_at": int(time.time() * 1000),
+    }
+    conn = get_db()
+    try:
+        init_db(conn)
+        set_meta(conn, "live_timer", json.dumps(payload, ensure_ascii=False))
+        conn.commit()
+        return jsonify(ok=True)
     finally:
         conn.close()
 

@@ -1077,6 +1077,10 @@
         <span class="pill-stat done">인증됨</span>
       </div>
 
+      <div id="adminLiveTimerBox" class="bonus-alert" style="background: var(--blue-soft); border-color: var(--blue); margin-bottom: 10px;">
+        <span id="adminLiveTimerText" style="font-size: 13px; font-weight: 700; color: var(--blue);">⏱️ 재훈이 타이머: 대기 중</span>
+      </div>
+
       <div id="adminBonusAlert" class="bonus-alert hidden">
         <span style="font-size: 13px; font-weight: 700;">⭐ 재훈이가 보너스 도장을 요청했어요!</span>
         <div style="display:flex; gap:6px;">
@@ -2759,6 +2763,45 @@
         updateTimerUI();
       }
 
+      function pushLiveTimerState(running) {
+        if (isAdmin) return;
+        const label = document.getElementById('timerFocusLabel').textContent || '자유 집중 모드';
+        const payload = {
+          running: Boolean(running),
+          end_at_ms: running ? (Date.now() + remainingSeconds * 1000) : 0,
+          remaining_sec: remainingSeconds,
+          total_sec: totalSeconds,
+          label,
+          is_break: isBreakMode
+        };
+        fetch('api/timer/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(() => {});
+      }
+
+      function renderAdminLiveTimer() {
+        const el = document.getElementById('adminLiveTimerText');
+        if (!el || !isAdmin) return;
+        const lt = state.live_timer || {};
+        if (lt.running && lt.end_at_ms) {
+          const left = Math.max(0, Math.ceil((lt.end_at_ms - Date.now()) / 1000));
+          const m = String(Math.floor(left / 60)).padStart(2, '0');
+          const s = String(left % 60).padStart(2, '0');
+          el.textContent = left > 0
+            ? `⏱️ 재훈이 실시간 타이머: 🟢 ${lt.label || '집중 중'} · ${m}:${s} 남음`
+            : `⏱️ 재훈이 실시간 타이머: 🎉 ${lt.label || '집중'} 완료!`;
+        } else if (lt.remaining_sec > 0 && lt.updated_at && (Date.now() - lt.updated_at < 3600000)) {
+          const m = String(Math.floor(lt.remaining_sec / 60)).padStart(2, '0');
+          const s = String(lt.remaining_sec % 60).padStart(2, '0');
+          el.textContent = `⏱️ 재훈이 실시간 타이머: ⏸️ ${lt.label || '대기 중'} (${m}:${s})`;
+        } else {
+          el.textContent = '⏱️ 재훈이 실시간 타이머: ⚪ 지금은 쉬고 있어요 (대기 중)';
+        }
+      }
+      setInterval(renderAdminLiveTimer, 1000);
+
       function startTimer() {
         if (timerInterval) return;
         if (remainingSeconds <= 0) {
@@ -2766,6 +2809,7 @@
         }
         document.getElementById('breakTimerBtn').classList.add('hidden');
         document.getElementById('timerSub').textContent = isBreakMode ? '물 마시고 잠깐 쉬어요 ☕' : '열심히 집중하는 중!';
+        pushLiveTimerState(true);
         timerInterval = setInterval(async () => {
           remainingSeconds--;
           if (!isBreakMode) elapsedThisRun++;
@@ -2778,6 +2822,7 @@
             const completedSec = elapsedThisRun;
             elapsedThisRun = 0;
             updateTimerUI();
+            pushLiveTimerState(false);
             playChime();
             if (wasBreak) {
               document.getElementById('timerSub').textContent = '쉬는 시간 끝! 다음 공부 시작할까? 💪';
@@ -2857,6 +2902,7 @@
           clearInterval(timerInterval);
           timerInterval = null;
           commitFocusSeconds();
+          pushLiveTimerState(false);
           document.getElementById('timerSub').textContent = '잠깐 쉬는 중';
           updateTimerUI();
           return;
@@ -2869,6 +2915,7 @@
         timerInterval = null;
         elapsedThisRun = 0;
         remainingSeconds = totalSeconds;
+        pushLiveTimerState(false);
         document.getElementById('timerSub').textContent = '다시 시작해 볼까?';
         updateTimerUI();
       });
@@ -2900,6 +2947,7 @@
             hasSyncedOnce = true;
             state = data;
             renderAll();
+            renderAdminLiveTimer();
           }
         } catch (e) {}
       }
