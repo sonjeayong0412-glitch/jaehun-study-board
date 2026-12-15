@@ -286,6 +286,48 @@
       border-radius: 999px;
     }
 
+    .level-pill {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--purple);
+      background: var(--purple-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .photo-thumb {
+      margin-top: 6px;
+      width: 72px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      cursor: pointer;
+      display: block;
+    }
+
+    .photo-upload-row {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .photo-upload-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 11px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      border: 1.5px dashed var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--ink);
+    }
+
     .mode-btn {
       border: 1.5px solid var(--blue);
       background: var(--blue);
@@ -1010,6 +1052,7 @@
           <h1 class="app-title">재훈이 공부 보드</h1>
           <div class="app-subtitle">
             <span id="todayDateText">초3</span>
+            <span id="levelBadge" class="level-pill">Lv.1 🌱 공부 새싹</span>
             <span id="streakBadge" class="streak-pill">🔥 연속 0일째</span>
             <span>·</span>
             <span id="todayFocusText">오늘 집중 0분</span>
@@ -1178,6 +1221,7 @@
               <button id="timerStartBtn" class="timer-btn start" type="button">시작하기</button>
               <button id="timerResetBtn" class="timer-btn reset" type="button">초기화</button>
             </div>
+            <button id="breakTimerBtn" class="mini-btn hidden" style="margin-top:8px; width:100%; padding:10px; background:var(--mint-soft); color:var(--mint); border-color:transparent; font-size:13px;" type="button">☕ 5분 쉬는 시간 시작</button>
           </div>
         </section>
 
@@ -1228,9 +1272,42 @@
       <h3 class="modal-title">✍️ 완료 확인 질문</h3>
       <p id="memoModalDesc" class="modal-desc"></p>
       <input id="memoInput" class="input" style="width: 100%;" type="text" maxlength="120" placeholder="여기에 답변을 적어 주세요!" />
+      <div class="photo-upload-row">
+        <label class="photo-upload-label" for="memoPhotoInput">📸 푼 공책/문제집 사진 (선택)</label>
+        <input id="memoPhotoInput" type="file" accept="image/*" class="hidden" />
+        <img id="memoPhotoPreview" class="photo-thumb hidden" alt="인증 사진 미리보기" />
+      </div>
       <div class="modal-actions">
         <button id="memoCancelBtn" class="mini-btn" type="button">취소</button>
         <button id="memoSubmitBtn" class="primary-btn" type="button">답변하고 완료하기 ✅</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Request Modal -->
+  <div id="helpModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 class="modal-title">🙋 형한테 질문하기</h3>
+      <p id="helpModalDesc" class="modal-desc"></p>
+      <input id="helpMessageInput" class="input" style="width: 100%;" type="text" maxlength="200" placeholder="어디가 막혔는지 짧게 적어줘 (선택)" />
+      <div class="photo-upload-row">
+        <label class="photo-upload-label" for="helpPhotoInput">📸 모르는 문제 사진 찍기/올리기 (선택)</label>
+        <input id="helpPhotoInput" type="file" accept="image/*" class="hidden" />
+        <img id="helpPhotoPreview" class="photo-thumb hidden" alt="문제 사진 미리보기" />
+      </div>
+      <div class="modal-actions">
+        <button id="helpCancelBtn" class="mini-btn" type="button">취소</button>
+        <button id="helpSubmitBtn" class="primary-btn" type="button">형한테 보내기 🙋</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Viewer Modal -->
+  <div id="photoViewModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width: 520px; text-align: center;">
+      <img id="photoViewImg" style="max-width: 100%; max-height: 70vh; border-radius: 12px;" alt="학습 사진" />
+      <div class="modal-actions" style="justify-content: center;">
+        <button id="photoViewCloseBtn" class="primary-btn" type="button">닫기</button>
       </div>
     </div>
   </div>
@@ -1547,7 +1624,18 @@
         }
       }
 
+      function getLevelInfo(totalStamps) {
+        if (totalStamps >= 50) return 'Lv.5 👑 전설의 공부왕';
+        if (totalStamps >= 30) return 'Lv.4 🔥 공부 히어로';
+        if (totalStamps >= 15) return 'Lv.3 🚀 집중 로켓';
+        if (totalStamps >= 5) return 'Lv.2 ✏️ 연필 탐험가';
+        return 'Lv.1 🌱 공부 새싹';
+      }
+
       function renderHeaderAndCheer() {
+        const totalStamps = ((state.boards_done || 0) * 50) + Object.keys(state.stamps || {}).length;
+        const lvEl = document.getElementById('levelBadge');
+        if (lvEl) lvEl.textContent = getLevelInfo(totalStamps);
         document.getElementById('streakBadge').textContent = `🔥 연속 ${state.streak_days || 0}일째`;
         const focusMin = Math.floor((state.focus_today_sec || 0) / 60);
         document.getElementById('todayFocusText').textContent = `오늘 집중 ${focusMin}분`;
@@ -1663,10 +1751,29 @@
             body.appendChild(memoEl);
           }
 
+          if (task.photo_data) {
+            const thumb = document.createElement('img');
+            thumb.className = 'photo-thumb';
+            thumb.src = task.photo_data;
+            thumb.alt = '공부 인증 사진';
+            thumb.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openPhotoViewer(task.photo_data);
+            });
+            body.appendChild(thumb);
+          }
+
           const actions = document.createElement('div');
           actions.className = 'task-actions';
 
           if (!task.done) {
+            const helpBtn = document.createElement('button');
+            helpBtn.type = 'button';
+            helpBtn.className = 'mini-btn';
+            helpBtn.textContent = '🙋 질문';
+            helpBtn.addEventListener('click', () => openHelpModal(task));
+            actions.appendChild(helpBtn);
+
             const playBtn = document.createElement('button');
             playBtn.type = 'button';
             playBtn.className = 'mini-btn play';
@@ -1711,13 +1818,124 @@
         });
       }
 
+      let memoPhotoData = '';
+      let helpPhotoData = '';
+      let pendingHelpTask = null;
+
+      function openPhotoViewer(src) {
+        if (!src) return;
+        document.getElementById('photoViewImg').src = src;
+        document.getElementById('photoViewModal').classList.remove('hidden');
+      }
+      document.getElementById('photoViewCloseBtn').addEventListener('click', () => {
+        document.getElementById('photoViewModal').classList.add('hidden');
+      });
+      document.getElementById('photoViewModal').addEventListener('click', (e) => {
+        if (e.target.id === 'photoViewModal') {
+          document.getElementById('photoViewModal').classList.add('hidden');
+        }
+      });
+
+      function compressImageFile(file) {
+        return new Promise((resolve) => {
+          if (!file) { resolve(''); return; }
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxSide = 900;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxSide || h > maxSide) {
+                if (w >= h) { h = Math.round(h * (maxSide / w)); w = maxSide; }
+                else { w = Math.round(w * (maxSide / h)); h = maxSide; }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.72));
+            };
+            img.onerror = () => resolve('');
+            img.src = reader.result;
+          };
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        });
+      }
+
+      document.getElementById('memoPhotoInput').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        memoPhotoData = await compressImageFile(file);
+        const prev = document.getElementById('memoPhotoPreview');
+        if (memoPhotoData) {
+          prev.src = memoPhotoData;
+          prev.classList.remove('hidden');
+        } else {
+          prev.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('helpPhotoInput').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        helpPhotoData = await compressImageFile(file);
+        const prev = document.getElementById('helpPhotoPreview');
+        if (helpPhotoData) {
+          prev.src = helpPhotoData;
+          prev.classList.remove('hidden');
+        } else {
+          prev.classList.add('hidden');
+        }
+      });
+
+      function openHelpModal(task) {
+        pendingHelpTask = task;
+        helpPhotoData = '';
+        document.getElementById('helpModalDesc').textContent = `[${task.subject}] ${task.title}`;
+        document.getElementById('helpMessageInput').value = '';
+        document.getElementById('helpPhotoInput').value = '';
+        document.getElementById('helpPhotoPreview').classList.add('hidden');
+        document.getElementById('helpModal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('helpMessageInput').focus(), 50);
+      }
+
+      document.getElementById('helpCancelBtn').addEventListener('click', () => {
+        pendingHelpTask = null;
+        document.getElementById('helpModal').classList.add('hidden');
+      });
+
+      document.getElementById('helpSubmitBtn').addEventListener('click', async () => {
+        if (!pendingHelpTask) return;
+        const message = document.getElementById('helpMessageInput').value.trim();
+        const btn = document.getElementById('helpSubmitBtn');
+        btn.disabled = true;
+        try {
+          await apiCall('api/tasks/' + encodeURIComponent(pendingHelpTask.id) + '/help', 'POST', {
+            message,
+            photo_data: helpPhotoData
+          });
+          pendingHelpTask = null;
+          helpPhotoData = '';
+          document.getElementById('helpModal').classList.add('hidden');
+          showToast('형에게 질문과 사진을 보냈어요! 🙋');
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
       function openMemoModal(task, addFocusSec) {
         pendingCompleteTask = { id: task.id, title: task.title, minutes: task.minutes || 20, addFocusSec };
+        memoPhotoData = '';
         const q = (task.question && task.question.trim())
           ? task.question.trim()
           : '오늘 공부한 내용이나 외운 단어 1개를 적어줘!';
         document.getElementById('memoModalDesc').textContent = `[${task.subject}] ${q}`;
         document.getElementById('memoInput').value = '';
+        document.getElementById('memoPhotoInput').value = '';
+        document.getElementById('memoPhotoPreview').classList.add('hidden');
         document.getElementById('memoModal').classList.remove('hidden');
         setTimeout(() => document.getElementById('memoInput').focus(), 50);
       }
@@ -1772,9 +1990,11 @@
         try {
           await apiCall('api/tasks/' + encodeURIComponent(target.id) + '/complete', 'POST', {
             memo,
-            add_focus_sec: target.addFocusSec
+            add_focus_sec: target.addFocusSec,
+            photo_data: memoPhotoData
           });
           pendingCompleteTask = null;
+          memoPhotoData = '';
           document.getElementById('memoModal').classList.add('hidden');
           playChime();
           launchConfetti();
@@ -2464,6 +2684,14 @@
               ans.textContent = `📝 ${it.memo}`;
               row.appendChild(top);
               row.appendChild(ans);
+              if (it.photo_data) {
+                const img = document.createElement('img');
+                img.className = 'photo-thumb';
+                img.src = it.photo_data;
+                img.alt = '지난 기록 사진';
+                img.addEventListener('click', () => openPhotoViewer(it.photo_data));
+                row.appendChild(img);
+              }
               dayBox.appendChild(row);
             });
             box.appendChild(dayBox);
@@ -2501,6 +2729,7 @@
       let elapsedThisRun = 0;
       let timerInterval = null;
       let activeTaskId = null;
+      let isBreakMode = false;
 
       function updateTimerUI() {
         const m = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
@@ -2510,15 +2739,19 @@
         const offset = CIRC * (1 - ratio);
         document.getElementById('ringProgress').style.strokeDashoffset = offset.toFixed(2);
         document.getElementById('timerStartBtn').textContent = timerInterval ? '일시정지' : '시작하기';
-        document.getElementById('timerStatusPill').textContent = timerInterval ? '집중 중!' : (elapsedThisRun > 0 ? '일시정지' : '준비됨');
+        document.getElementById('timerStatusPill').textContent = timerInterval
+          ? (isBreakMode ? '쉬는 시간 ☕' : '집중 중!')
+          : (elapsedThisRun > 0 ? '일시정지' : '준비됨');
       }
 
       function setPresetMinutes(min) {
         clearInterval(timerInterval);
         timerInterval = null;
+        isBreakMode = false;
         elapsedThisRun = 0;
         totalSeconds = min * 60;
         remainingSeconds = totalSeconds;
+        document.getElementById('breakTimerBtn').classList.add('hidden');
         document.querySelectorAll('.preset-chip').forEach(ch => {
           ch.classList.toggle('active', parseInt(ch.dataset.min, 10) === min);
         });
@@ -2531,20 +2764,30 @@
         if (remainingSeconds <= 0) {
           remainingSeconds = totalSeconds;
         }
-        document.getElementById('timerSub').textContent = '열심히 집중하는 중!';
+        document.getElementById('breakTimerBtn').classList.add('hidden');
+        document.getElementById('timerSub').textContent = isBreakMode ? '물 마시고 잠깐 쉬어요 ☕' : '열심히 집중하는 중!';
         timerInterval = setInterval(async () => {
           remainingSeconds--;
-          elapsedThisRun++;
+          if (!isBreakMode) elapsedThisRun++;
           if (remainingSeconds <= 0) {
             remainingSeconds = 0;
             clearInterval(timerInterval);
             timerInterval = null;
+            const wasBreak = isBreakMode;
+            isBreakMode = false;
             const completedSec = elapsedThisRun;
             elapsedThisRun = 0;
             updateTimerUI();
             playChime();
+            if (wasBreak) {
+              document.getElementById('timerSub').textContent = '쉬는 시간 끝! 다음 공부 시작할까? 💪';
+              document.getElementById('timerFocusLabel').textContent = '자유 집중 모드';
+              showToast('쉬는 시간 끝! 다시 파이팅 💪');
+              return;
+            }
             launchConfetti();
             document.getElementById('timerSub').textContent = '시간 끝! 정말 잘했어 🎉';
+            document.getElementById('breakTimerBtn').classList.remove('hidden');
 
             if (activeTaskId) {
               const t = (state.tasks || []).find(x => x.id === activeTaskId);
@@ -2558,13 +2801,27 @@
                 await apiCall('api/focus', 'POST', { seconds: completedSec });
               } catch (e) {}
             }
-            showToast('집중 시간 완료! 정말 잘했어요 🌟');
+            showToast('집중 시간 완료! 잠깐 5분 쉬어도 좋아요 ☕');
             return;
           }
           updateTimerUI();
         }, 1000);
         updateTimerUI();
       }
+
+      document.getElementById('breakTimerBtn').addEventListener('click', () => {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        activeTaskId = null;
+        isBreakMode = true;
+        elapsedThisRun = 0;
+        totalSeconds = 5 * 60;
+        remainingSeconds = totalSeconds;
+        document.getElementById('timerFocusLabel').textContent = '쉬는 시간 ☕';
+        document.getElementById('breakTimerBtn').classList.add('hidden');
+        renderTasks();
+        startTimer();
+      });
 
       function selectTaskAndStartTimer(task) {
         commitFocusSeconds();

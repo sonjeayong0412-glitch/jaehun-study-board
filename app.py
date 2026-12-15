@@ -1,9 +1,11 @@
+import base64
 import json
 import os
 import sqlite3
 import threading
 import time
 import urllib.request
+import uuid
 from datetime import datetime, timezone, timedelta
 from flask import Flask, jsonify, request, send_from_directory
 
@@ -148,7 +150,8 @@ def init_db(conn):
                 question TEXT NOT NULL DEFAULT '',
                 focus_added_sec INTEGER NOT NULL DEFAULT 0,
                 sort_order INTEGER NOT NULL DEFAULT 0,
-                target_date TEXT NOT NULL DEFAULT ''
+                target_date TEXT NOT NULL DEFAULT '',
+                photo_data TEXT NOT NULL DEFAULT ''
             )
             """
         )
@@ -221,6 +224,7 @@ def init_db(conn):
                 memo TEXT NOT NULL DEFAULT '',
                 question TEXT NOT NULL DEFAULT '',
                 completed_at TEXT NOT NULL,
+                photo_data TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (record_date, task_id)
             )
             """
@@ -233,6 +237,8 @@ def init_db(conn):
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS question TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_date TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE task_history ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
             ):
                 conn.execute(col_sql)
             conn.commit()
@@ -242,6 +248,8 @@ def init_db(conn):
                 "ALTER TABLE tasks ADD COLUMN question TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN focus_added_sec INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE tasks ADD COLUMN target_date TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE tasks ADD COLUMN photo_data TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE task_history ADD COLUMN photo_data TEXT NOT NULL DEFAULT ''",
             ):
                 try:
                     conn.execute(col_sql)
@@ -353,9 +361,10 @@ def read_board(conn):
             "question": r["question"] or "",
             "order": r["sort_order"],
             "target_date": r["target_date"] or t_key,
+            "photo_data": r["photo_data"] or "",
         }
         for r in conn.execute(
-            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
+            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date, photo_data FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
             (t_key,),
         ).fetchall()
     ]
@@ -438,10 +447,45 @@ def read_board(conn):
     }
 
 
-def send_discord_text(webhook_url, content):
+def send_discord_text(webhook_url, content, photo_data_url=""):
     if not webhook_url or not webhook_url.startswith("http"):
         return False, "웹훅 URL이 올바르지 않아요."
-    payload = json.dumps({"content": str(content)[:1900]}).encode("utf-8")
+    text_str = str(content)[:1900]
+    if photo_data_url and photo_data_url.startswith("data:image/") and ";base64," in photo_data_url:
+        try:
+            header, b64 = photo_data_url.split(";base64,", 1)
+            img_bytes = base64.b64decode(b64)
+            ext = "png" if "png" in header else "jpg"
+            mime = "image/png" if ext == "png" else "image/jpeg"
+            boundary = f"----JaehunBoard{uuid.uuid4().hex}"
+            parts = []
+            parts.append(
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n".encode("utf-8")
+                + json.dumps({"content": text_str}).encode("utf-8")
+                + b"\r\n"
+            )
+            parts.append(
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"study.{ext}\"\r\nContent-Type: {mime}\r\n\r\n".encode("utf-8")
+                + img_bytes
+                + b"\r\n"
+            )
+            parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+            body_bytes = b"".join(parts)
+            req = urllib.request.Request(
+                webhook_url,
+                data=body_bytes,
+                headers={
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                    "User-Agent": "JaehunStudyBoard/1.0",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8):
+                return True, "ok"
+        except Exception:
+            pass
+
+    payload = json.dumps({"content": text_str}).encode("utf-8")
     req = urllib.request.Request(
         webhook_url,
         data=payload,
@@ -455,7 +499,7 @@ def send_discord_text(webhook_url, content):
         return False, str(e)
 
 
-def send_discord_webhook(webhook_url, tasks, completed_task=None):
+def send_discord_webhook(webhook_url, tasks, completed_task=None, photo_data_url=""):
     if not webhook_url or not webhook_url.startswith("http"):
         return False, "웹훅 URL이 올바르지 않아요."
     done_count = sum(1 for t in tasks if t["done"])
@@ -474,18 +518,7 @@ def send_discord_webhook(webhook_url, tasks, completed_task=None):
         ]
     else:
         return False, "보낼 내용이 없어요."
-    payload = json.dumps({"content": "\n".join(lines)[:1900]}).encode("utf-8")
-    req = urllib.request.Request(
-        webhook_url,
-        data=payload,
-        headers={"Content-Type": "application/json", "User-Agent": "JaehunStudyBoard/1.0"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=5):
-            return True, "ok"
-    except Exception as e:
-        return False, str(e)
+    return send_discord_text(webhook_url, "\n".join(lines), photo_data_url)
 
 
 def require_admin():
@@ -658,6 +691,9 @@ def api_complete_task(task_id):
     memo = str(body.get("memo", "")).strip()[:120]
     if not memo:
         return jsonify(ok=False, error="답변을 꼭 적어 주세요!"), 400
+    photo_data = str(body.get("photo_data", "")).strip()
+    if len(photo_data) > 450000 or (photo_data and not photo_data.startswith("data:image/")):
+        photo_data = ""
 
     conn = get_db()
     try:
@@ -674,8 +710,8 @@ def api_complete_task(task_id):
                 add_sec = max(0, min(14400, int(add_sec)))
 
             conn.execute(
-                "UPDATE tasks SET done = 1, memo = ?, focus_added_sec = ? WHERE id = ?",
-                (memo, add_sec, task_id),
+                "UPDATE tasks SET done = 1, memo = ?, focus_added_sec = ?, photo_data = ? WHERE id = ?",
+                (memo, add_sec, photo_data, task_id),
             )
 
             t_key = today_kst()
@@ -683,17 +719,18 @@ def api_complete_task(task_id):
 
             conn.execute(
                 """
-                INSERT INTO task_history (record_date, task_id, subject, title, minutes, memo, question, completed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO task_history (record_date, task_id, subject, title, minutes, memo, question, completed_at, photo_data)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(record_date, task_id) DO UPDATE SET
                     subject = excluded.subject,
                     title = excluded.title,
                     minutes = excluded.minutes,
                     memo = excluded.memo,
                     question = excluded.question,
-                    completed_at = excluded.completed_at
+                    completed_at = excluded.completed_at,
+                    photo_data = excluded.photo_data
                 """,
-                (t_key, task_id, row["subject"], row["title"], int(row["minutes"] or 20), memo, row["question"] or "", time_hm_kst()),
+                (t_key, task_id, row["subject"], row["title"], int(row["minutes"] or 20), memo, row["question"] or "", time_hm_kst(), photo_data),
             )
 
             if add_sec > 0:
@@ -724,11 +761,43 @@ def api_complete_task(task_id):
                 completed_copy = next((t for t in tasks_copy if t["id"] == task_id), None)
                 threading.Thread(
                     target=send_discord_webhook,
-                    args=(wh_url, tasks_copy, completed_copy),
+                    args=(wh_url, tasks_copy, completed_copy, photo_data),
                     daemon=True,
                 ).start()
 
         return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.post("/api/tasks/<task_id>/help")
+def api_help_task(task_id):
+    body = request.get_json(silent=True) or {}
+    message = str(body.get("message", "")).strip()[:200]
+    photo_data = str(body.get("photo_data", "")).strip()
+    if len(photo_data) > 450000 or (photo_data and not photo_data.startswith("data:image/")):
+        photo_data = ""
+
+    conn = get_db()
+    try:
+        init_db(conn)
+        row = conn.execute("SELECT subject, title FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        if row is None:
+            return jsonify(ok=False, error="할 일을 찾지 못했어요."), 404
+        wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
+        if wh_row and wh_row["value"]:
+            lines = [
+                "🙋 재훈이가 공부하다가 형에게 도움을 요청했어요!",
+                f"- **[{row['subject']}] {row['title']}**",
+            ]
+            if message:
+                lines.append(f"💬 질문: {message}")
+            threading.Thread(
+                target=send_discord_text,
+                args=(wh_row["value"], "\n".join(lines), photo_data),
+                daemon=True,
+            ).start()
+        return jsonify(ok=True)
     finally:
         conn.close()
 
@@ -748,7 +817,7 @@ def api_uncomplete_task(task_id):
 
         if row["done"]:
             deduct = int(row["focus_added_sec"] or 0)
-            conn.execute("UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0 WHERE id = ?", (task_id,))
+            conn.execute("UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0, photo_data = '' WHERE id = ?", (task_id,))
             conn.execute("DELETE FROM task_history WHERE record_date = ? AND task_id = ?", (today_kst(), task_id))
             if deduct > 0:
                 meta_key = f"focus_sec_{today_kst()}"
@@ -1169,7 +1238,7 @@ def api_admin_history():
     try:
         init_db(conn)
         rows = conn.execute(
-            "SELECT record_date, task_id, subject, title, minutes, memo, question, completed_at FROM task_history ORDER BY record_date DESC, completed_at DESC LIMIT 200"
+            "SELECT record_date, task_id, subject, title, minutes, memo, question, completed_at, photo_data FROM task_history ORDER BY record_date DESC, completed_at DESC LIMIT 200"
         ).fetchall()
         grouped = {}
         for r in rows:
@@ -1182,6 +1251,7 @@ def api_admin_history():
                 "memo": r["memo"],
                 "question": r["question"],
                 "completed_at": r["completed_at"],
+                "photo_data": r["photo_data"] or "",
             })
         days = [{"date": d, "items": items} for d, items in sorted(grouped.items(), reverse=True)]
         return jsonify(ok=True, days=days)
