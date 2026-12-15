@@ -535,7 +535,43 @@ def require_admin():
 
 @app.get("/")
 def home():
+    if request.args.get("admin") == "true":
+        with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        html = (
+            html.replace("<title>재훈이 공부 보드</title>", "<title>재훈이 공부 관리</title>")
+            .replace("/icon.png?v=2", "/admin-icon.png?v=2")
+            .replace("/apple-touch-icon.png?v=2", "/admin-apple-touch-icon.png?v=2")
+            .replace("/manifest.json", "/admin-manifest.json")
+            .replace('content="재훈이 공부"', 'content="공부 관리"')
+        )
+        return html, 200, {"Content-Type": "text/html; charset=utf-8"}
     return send_from_directory(BASE_DIR, "index.html")
+
+
+@app.get("/admin-icon.png")
+def admin_icon():
+    return send_from_directory(BASE_DIR, "admin-icon.png")
+
+
+@app.get("/admin-icon-192.png")
+def admin_icon_192():
+    return send_from_directory(BASE_DIR, "admin-icon-192.png")
+
+
+@app.get("/admin-icon-512.png")
+def admin_icon_512():
+    return send_from_directory(BASE_DIR, "admin-icon-512.png")
+
+
+@app.get("/admin-apple-touch-icon.png")
+def admin_apple_touch_icon():
+    return send_from_directory(BASE_DIR, "admin-apple-touch-icon.png")
+
+
+@app.get("/admin-manifest.json")
+def admin_manifest():
+    return send_from_directory(BASE_DIR, "admin-manifest.json", mimetype="application/manifest+json")
 
 
 @app.get("/icon.png")
