@@ -1128,6 +1128,14 @@
       <span class="cheer-tag">형의 응원</span>
     </div>
 
+    <div id="praiseBubble" class="cheer-banner hidden" style="border-left-color: var(--amber); background: var(--amber-soft); margin-top: -6px;">
+      <div>
+        <div style="font-size: 11px; font-weight: 800; color: var(--amber); margin-bottom: 2px;">💌 형의 칭찬 답장</div>
+        <p id="praiseCommentDisplay" class="cheer-text"></p>
+      </div>
+      <span id="praiseStickerDisplay" class="cheer-tag" style="background: var(--surface); color: var(--ink); border: 1px solid var(--border);">👍 최고야!</span>
+    </div>
+
     <!-- Admin Panel (Hidden completely unless unlocked via ?admin=true or 5x star tap + PIN 0409) -->
     <section id="adminPanelCard" class="card admin-card hidden" aria-label="형 전용 관리자 모드">
       <div class="card-head" style="margin-bottom: 8px;">
@@ -1147,7 +1155,16 @@
         </div>
       </div>
 
-      <div class="admin-section-title">1. 오늘의 칭찬 도장 찍어주기 & 개수 조정</div>
+      <div class="admin-section-title">1. 오늘의 칭찬 도장 & 칭찬 답장·스티커</div>
+      <div class="form-row" style="gap: 6px; flex-wrap: wrap;">
+        <button class="mini-btn praise-sticker-btn" data-sticker="👍 최고야!" type="button">👍 최고야!</button>
+        <button class="mini-btn praise-sticker-btn" data-sticker="🏆 완벽해!" type="button">🏆 완벽해!</button>
+        <button class="mini-btn praise-sticker-btn" data-sticker="❤️ 멋져!" type="button">❤️ 멋져!</button>
+      </div>
+      <div class="form-row">
+        <input id="praiseCommentInput" class="input input-grow" type="text" maxlength="160" placeholder="재훈이에게 남길 칭찬 코멘트 (예: 오늘 단어 다 맞혔네!)" />
+        <button id="savePraiseBtn" class="mini-btn play" type="button">💌 답장 저장</button>
+      </div>
       <div class="form-row" style="align-items: center;">
         <button id="awardTodayBtn" class="primary-btn" type="button" style="background: var(--mint);">💮 오늘의 칭찬 도장 찍어주기 (+1개)</button>
       </div>
@@ -1190,8 +1207,18 @@
           <option value="30">30분</option>
         </select>
       </div>
-      <div class="form-row">
+      <div class="form-row" style="align-items: center; gap: 6px;">
+        <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted);">완료 방식:</span>
+        <select id="newTaskMode" class="select">
+          <option value="question">💬 일반 한 줄 질문</option>
+          <option value="vocab">🔤 영단어 미니 테스트</option>
+        </select>
+      </div>
+      <div id="newTaskQuestionRow" class="form-row">
         <input id="newTaskQuestion" class="input" style="width: 100%;" type="text" maxlength="100" placeholder="완료 확인 질문 (예: 오늘 푼 문제 중 가장 어려웠던 번호는?)" />
+      </div>
+      <div id="newTaskVocabRow" class="form-row hidden">
+        <textarea id="newTaskVocab" class="input" style="width: 100%; min-height: 92px; resize: vertical; font-family: inherit;" placeholder="한 줄에 하나씩 '영단어 : 뜻' 형태로 입력하세요 (예:&#10;apple : 사과&#10;study : 공부하다&#10;happy : 행복한)"></textarea>
       </div>
       <div class="form-row" style="align-items: center; gap: 6px;">
         <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted);">날짜:</span>
@@ -1311,6 +1338,13 @@
             <div id="stampProgressFill" class="progress-fill" style="background: linear-gradient(90deg, var(--amber), var(--mint));"></div>
           </div>
           <div id="stampReadyBanner" class="ready-badge hidden"></div>
+          <div id="luckyBoxWrap" class="hidden" style="margin-bottom: 12px; padding: 12px; border-radius: 14px; background: var(--purple-soft); border: 2px solid var(--purple); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <div>
+              <div style="font-size: 14px; font-weight: 800; color: var(--purple);">🎁 오늘의 랜덤 행운 뽑기!</div>
+              <div id="luckyBoxDesc" style="font-size: 12px; color: var(--ink-muted);">오늘 도장을 받았어요! 1회 뽑기에 도전해 보세요.</div>
+            </div>
+            <button id="luckyDrawBtn" class="primary-btn" type="button" style="background: var(--purple);">🎁 행운 뽑기 (1회)</button>
+          </div>
           <div class="weekly-cal-box">
             <div class="weekly-cal-head">
               <span>📅 이번 주 공부 달력</span>
@@ -1335,6 +1369,13 @@
           </div>
           <div id="shopItemsList" class="shop-list"></div>
           <div id="shopCouponList" class="coupon-list"></div>
+          <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border);">
+            <div style="font-size: 13px; font-weight: 800; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
+              <span>🎫 보유 아이템 / 쿠폰함</span>
+              <span id="activeCouponCountPill" class="pill-stat">0개</span>
+            </div>
+            <div id="myCouponsList" class="coupon-list" style="margin-top: 0;"></div>
+          </div>
         </section>
       </div>
     </main>
@@ -1436,7 +1477,15 @@
         </select>
       </div>
       <input id="editTaskTitle" class="input" style="width: 100%; margin-bottom: 8px;" type="text" maxlength="60" placeholder="할 일 내용" />
+      <div class="form-row" style="margin-bottom: 8px; align-items: center; gap: 6px;">
+        <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted);">완료 방식:</span>
+        <select id="editTaskMode" class="select input-grow">
+          <option value="question">💬 일반 한 줄 질문</option>
+          <option value="vocab">🔤 영단어 미니 테스트</option>
+        </select>
+      </div>
       <input id="editTaskQuestion" class="input" style="width: 100%; margin-bottom: 8px;" type="text" maxlength="100" placeholder="완료 확인 질문" />
+      <textarea id="editTaskVocab" class="input hidden" style="width: 100%; min-height: 90px; margin-bottom: 8px; resize: vertical; font-family: inherit;" placeholder="한 줄에 하나씩 '영단어 : 뜻' 입력"></textarea>
       <div class="form-row" style="margin-bottom: 0; align-items: center;">
         <span style="font-size: 12px; font-weight: 700; color: var(--ink-muted);">날짜:</span>
         <input id="editTaskDate" class="select input-grow" type="date" />
@@ -1444,6 +1493,46 @@
       <div class="modal-actions">
         <button id="editTaskCancelBtn" class="mini-btn" type="button">취소</button>
         <button id="editTaskSaveBtn" class="primary-btn" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Up Celebration Modal -->
+  <div id="levelUpModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="text-align: center;">
+      <div style="font-size: 46px; margin-bottom: 6px;">🎉</div>
+      <h3 class="modal-title" style="justify-content: center;">레벨 업!</h3>
+      <p id="levelUpDesc" class="modal-desc" style="font-size: 15px; font-weight: 700; color: var(--ink);"></p>
+      <div class="modal-actions" style="justify-content: center;">
+        <button id="levelUpCloseBtn" class="primary-btn" type="button">멋져요! 🚀</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lucky Box Result Modal -->
+  <div id="luckyResultModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="text-align: center;">
+      <div id="luckyResultEmoji" style="font-size: 46px; margin-bottom: 6px;">🎁</div>
+      <h3 id="luckyResultTitle" class="modal-title" style="justify-content: center;">행운 뽑기 결과</h3>
+      <p id="luckyResultDesc" class="modal-desc" style="font-size: 14px;"></p>
+      <div class="modal-actions" style="justify-content: center;">
+        <button id="luckyResultCloseBtn" class="primary-btn" type="button">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vocab Mini Quiz Modal -->
+  <div id="vocabQuizModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 class="modal-title" style="margin:0;">🔤 영단어 미니 테스트</h3>
+        <span id="vocabQuizProgress" class="pill-stat">1 / 5</span>
+      </div>
+      <p id="vocabQuizPrompt" style="font-size: 22px; font-weight: 800; text-align: center; margin: 14px 0 6px;"></p>
+      <p id="vocabQuizFeedback" style="font-size: 12px; font-weight: 700; text-align: center; min-height: 18px; color: var(--coral); margin: 0 0 10px;"></p>
+      <div id="vocabQuizChoices" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div class="modal-actions">
+        <button id="vocabQuizCancelBtn" class="mini-btn" type="button">나중에 풀기</button>
       </div>
     </div>
   </div>
@@ -1698,18 +1787,124 @@
         }
       }
 
-      function getLevelInfo(totalStamps) {
-        if (totalStamps >= 50) return 'Lv.5 👑 전설의 공부왕';
-        if (totalStamps >= 30) return 'Lv.4 🔥 공부 히어로';
-        if (totalStamps >= 15) return 'Lv.3 🚀 집중 로켓';
-        if (totalStamps >= 5) return 'Lv.2 ✏️ 연필 탐험가';
-        return 'Lv.1 🌱 공부 새싹';
+      function getLevelTier(totalStamps) {
+        if (totalStamps >= 50) return { level: 4, label: 'Lv.4 👑 전설의 공부왕' };
+        if (totalStamps >= 25) return { level: 3, label: 'Lv.3 🚀 집중 마스터' };
+        if (totalStamps >= 10) return { level: 2, label: 'Lv.2 🔥 열정 탐험가' };
+        return { level: 1, label: 'Lv.1 🌱 공부 새싹' };
       }
+
+      let lastKnownLevel = null;
+      try {
+        const savedLv = localStorage.getItem('jh_last_level');
+        if (savedLv) lastKnownLevel = parseInt(savedLv, 10);
+      } catch (e) {}
+
+      document.getElementById('levelUpCloseBtn').addEventListener('click', () => {
+        document.getElementById('levelUpModal').classList.add('hidden');
+      });
+
+      document.getElementById('luckyResultCloseBtn').addEventListener('click', () => {
+        document.getElementById('luckyResultModal').classList.add('hidden');
+      });
 
       function renderHeaderAndCheer() {
         const totalStamps = ((state.boards_done || 0) * 50) + Object.keys(state.stamps || {}).length;
+        const lvInfo = getLevelTier(totalStamps);
         const lvEl = document.getElementById('levelBadge');
-        if (lvEl) lvEl.textContent = getLevelInfo(totalStamps);
+        if (lvEl) lvEl.textContent = lvInfo.label;
+
+        if (lastKnownLevel !== null && lvInfo.level > lastKnownLevel) {
+          document.getElementById('levelUpDesc').textContent = `축하해요! "${lvInfo.label}"이(가) 되었습니다!`;
+          document.getElementById('levelUpModal').classList.remove('hidden');
+          playChime();
+          launchConfetti();
+        }
+        lastKnownLevel = lvInfo.level;
+        try { localStorage.setItem('jh_last_level', String(lvInfo.level)); } catch (e) {}
+
+        // Praise Bubble
+        const praise = state.praise || {};
+        const praiseBox = document.getElementById('praiseBubble');
+        if (praise.comment || praise.sticker) {
+          praiseBox.classList.remove('hidden');
+          document.getElementById('praiseCommentDisplay').textContent = praise.comment || '오늘도 정말 잘했어!';
+          const stEl = document.getElementById('praiseStickerDisplay');
+          if (praise.sticker) {
+            stEl.textContent = praise.sticker;
+            stEl.classList.remove('hidden');
+          } else {
+            stEl.classList.add('hidden');
+          }
+        } else {
+          praiseBox.classList.add('hidden');
+        }
+        if (document.activeElement !== document.getElementById('praiseCommentInput')) {
+          document.getElementById('praiseCommentInput').value = praise.comment || '';
+        }
+        document.querySelectorAll('.praise-sticker-btn').forEach(btn => {
+          btn.classList.toggle('play', btn.dataset.sticker === (praise.sticker || ''));
+        });
+
+        // Lucky Box
+        const lb = state.lucky_box || {};
+        const lbWrap = document.getElementById('luckyBoxWrap');
+        const lbBtn = document.getElementById('luckyDrawBtn');
+        const lbDesc = document.getElementById('luckyBoxDesc');
+        if (lb.available) {
+          lbWrap.classList.remove('hidden');
+          lbBtn.classList.remove('hidden');
+          lbBtn.disabled = false;
+          lbDesc.textContent = '오늘 도장을 받았어요! 1회 뽑기에 도전해 보세요.';
+        } else if (lb.drawn_today && lb.last_result) {
+          lbWrap.classList.remove('hidden');
+          lbBtn.classList.add('hidden');
+          lbDesc.textContent = `오늘의 뽑기 결과: ${lb.last_result}`;
+        } else {
+          lbWrap.classList.add('hidden');
+        }
+
+        // My Coupons
+        const coupons = state.coupons || [];
+        const activeCoupons = coupons.filter(c => c.status === 'active');
+        document.getElementById('activeCouponCountPill').textContent = `${activeCoupons.length}개`;
+        const cpBox = document.getElementById('myCouponsList');
+        cpBox.textContent = '';
+        if (coupons.length === 0) {
+          const empty = document.createElement('div');
+          empty.style.cssText = 'font-size:12px; color:var(--ink-muted);';
+          empty.textContent = '행운 뽑기에서 얻은 면제권/패스권이 여기에 모여요.';
+          cpBox.appendChild(empty);
+        } else {
+          coupons.forEach(c => {
+            const row = document.createElement('div');
+            row.className = 'coupon-row';
+            const left = document.createElement('span');
+            left.innerHTML = `<strong>${escapeHtml(c.title)}</strong> <span style="color:var(--ink-muted);">(${escapeHtml(c.acquired_at || '')})</span>`;
+            row.appendChild(left);
+            if (c.status === 'active') {
+              const useBtn = document.createElement('button');
+              useBtn.type = 'button';
+              useBtn.className = 'mini-btn play';
+              useBtn.textContent = '사용하기';
+              useBtn.addEventListener('click', async () => {
+                try {
+                  await apiCall('api/coupons/' + encodeURIComponent(c.id) + '/use', 'POST');
+                  showToast(`${c.title}을(를) 사용했어요! 🎫`);
+                } catch (err) {
+                  showToast(err.message);
+                }
+              });
+              row.appendChild(useBtn);
+            } else {
+              const tag = document.createElement('span');
+              tag.style.cssText = 'color:var(--ink-muted); font-weight:700;';
+              tag.textContent = '사용 완료';
+              row.appendChild(tag);
+            }
+            cpBox.appendChild(row);
+          });
+        }
         document.getElementById('streakBadge').textContent = `🔥 연속 ${state.streak_days || 0}일째`;
         const focusMin = Math.floor((state.focus_today_sec || 0) / 60);
         document.getElementById('todayFocusText').textContent = `오늘 집중 ${focusMin}분`;
@@ -2000,7 +2195,109 @@
         }
       });
 
+      function parseVocabLines(raw) {
+        if (!raw) return [];
+        const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const pairs = [];
+        for (const line of lines) {
+          const m = line.match(/^(.+?)\s*[:=\-]\s*(.+)$/);
+          if (m) {
+            pairs.push({ word: m[1].trim(), meaning: m[2].trim() });
+          }
+        }
+        return pairs;
+      }
+
+      let vocabQueue = [];
+      let vocabAllPairs = [];
+      let vocabTaskCtx = null;
+      let vocabTotalCount = 0;
+      let vocabPassedCount = 0;
+
+      function renderVocabQuestion() {
+        if (vocabQueue.length === 0) {
+          document.getElementById('vocabQuizModal').classList.add('hidden');
+          if (vocabTaskCtx) {
+            const ctx = vocabTaskCtx;
+            vocabTaskCtx = null;
+            apiCall('api/tasks/' + encodeURIComponent(ctx.id) + '/complete', 'POST', {
+              memo: `영단어 미니 테스트 ${vocabTotalCount}/${vocabTotalCount} 통과!`,
+              add_focus_sec: ctx.addFocusSec
+            }).then(() => {
+              playChime();
+              launchConfetti();
+              showToast('영단어 미니 테스트 완벽 통과! 🎉');
+            }).catch(err => showToast(err.message));
+          }
+          return;
+        }
+        const cur = vocabQueue[0];
+        document.getElementById('vocabQuizProgress').textContent = `${vocabPassedCount + 1} / ${vocabTotalCount}`;
+        document.getElementById('vocabQuizPrompt').textContent = cur.word;
+        document.getElementById('vocabQuizFeedback').textContent = '';
+
+        const fallbackPool = ['사과', '공부하다', '행복한', '달리다', '친구', '학교', '선물', '내일', '생각하다', '약속'];
+        const distractors = [];
+        vocabAllPairs.forEach(p => {
+          if (p.meaning !== cur.meaning && !distractors.includes(p.meaning)) distractors.push(p.meaning);
+        });
+        for (const f of fallbackPool) {
+          if (distractors.length >= 6) break;
+          if (f !== cur.meaning && !distractors.includes(f)) distractors.push(f);
+        }
+        distractors.sort(() => Math.random() - 0.5);
+        const choices = [cur.meaning, ...distractors.slice(0, 3)].sort(() => Math.random() - 0.5);
+
+        const box = document.getElementById('vocabQuizChoices');
+        box.textContent = '';
+        choices.forEach(ch => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mini-btn';
+          btn.style.cssText = 'width:100%; padding:12px 14px; font-size:15px; text-align:left; background:var(--surface-soft);';
+          btn.textContent = ch;
+          btn.addEventListener('click', () => {
+            if (ch === cur.meaning) {
+              vocabQueue.shift();
+              vocabPassedCount += 1;
+              renderVocabQuestion();
+            } else {
+              btn.style.background = 'var(--coral-soft)';
+              btn.style.color = 'var(--coral)';
+              btn.disabled = true;
+              document.getElementById('vocabQuizFeedback').textContent = '아쉬워요! 다시 골라볼까요?';
+              if (!cur._retried) {
+                cur._retried = true;
+                vocabQueue.push({ word: cur.word, meaning: cur.meaning, _retried: false });
+              }
+            }
+          });
+          box.appendChild(btn);
+        });
+      }
+
+      document.getElementById('vocabQuizCancelBtn').addEventListener('click', () => {
+        vocabTaskCtx = null;
+        document.getElementById('vocabQuizModal').classList.add('hidden');
+      });
+
+      function openVocabQuizModal(task, addFocusSec) {
+        const pairs = parseVocabLines(task.vocab_list || '');
+        if (pairs.length === 0) return false;
+        vocabAllPairs = pairs;
+        vocabQueue = pairs.map(p => ({ ...p, _retried: false }));
+        vocabTotalCount = pairs.length;
+        vocabPassedCount = 0;
+        vocabTaskCtx = { id: task.id, addFocusSec };
+        document.getElementById('vocabQuizModal').classList.remove('hidden');
+        renderVocabQuestion();
+        return true;
+      }
+
       function openMemoModal(task, addFocusSec) {
+        if (task.completion_mode === 'vocab' && openVocabQuizModal(task, addFocusSec)) {
+          return;
+        }
         pendingCompleteTask = { id: task.id, title: task.title, minutes: task.minutes || 20, addFocusSec };
         memoPhotoData = '';
         const q = (task.question && task.question.trim())
@@ -2226,10 +2523,27 @@
         }
         document.getElementById('editTaskMin').value = String(task.minutes || 20);
         document.getElementById('editTaskTitle').value = task.title || '';
+        const mode = task.completion_mode === 'vocab' ? 'vocab' : 'question';
+        document.getElementById('editTaskMode').value = mode;
         document.getElementById('editTaskQuestion').value = task.question || '';
+        document.getElementById('editTaskVocab').value = task.vocab_list || '';
+        document.getElementById('editTaskQuestion').classList.toggle('hidden', mode === 'vocab');
+        document.getElementById('editTaskVocab').classList.toggle('hidden', mode !== 'vocab');
         document.getElementById('editTaskDate').value = task.target_date || state.today_date || getKstDateStr(0);
         document.getElementById('editTaskModal').classList.remove('hidden');
       }
+
+      document.getElementById('editTaskMode').addEventListener('change', (e) => {
+        const isVocab = e.target.value === 'vocab';
+        document.getElementById('editTaskQuestion').classList.toggle('hidden', isVocab);
+        document.getElementById('editTaskVocab').classList.toggle('hidden', !isVocab);
+      });
+
+      document.getElementById('newTaskMode').addEventListener('change', (e) => {
+        const isVocab = e.target.value === 'vocab';
+        document.getElementById('newTaskQuestionRow').classList.toggle('hidden', isVocab);
+        document.getElementById('newTaskVocabRow').classList.toggle('hidden', !isVocab);
+      });
 
       document.getElementById('editTaskCancelBtn').addEventListener('click', () => {
         editingTaskId = null;
@@ -2244,11 +2558,13 @@
           : selVal;
         const minutes = parseInt(document.getElementById('editTaskMin').value, 10) || 20;
         const title = document.getElementById('editTaskTitle').value.trim();
+        const completion_mode = document.getElementById('editTaskMode').value;
         const question = document.getElementById('editTaskQuestion').value.trim();
+        const vocab_list = document.getElementById('editTaskVocab').value.trim();
         const target_date = document.getElementById('editTaskDate').value || state.today_date || getKstDateStr(0);
         if (!title) return;
         try {
-          await apiCall('api/tasks/' + encodeURIComponent(editingTaskId), 'PUT', { subject, minutes, title, question, target_date });
+          await apiCall('api/tasks/' + encodeURIComponent(editingTaskId), 'PUT', { subject, minutes, title, question, target_date, completion_mode, vocab_list });
           editingTaskId = null;
           document.getElementById('editTaskModal').classList.add('hidden');
           showToast('할 일을 수정했어요!');
@@ -2498,9 +2814,58 @@
       }
 
       // Admin actions
+      let selectedPraiseSticker = '';
+      document.querySelectorAll('.praise-sticker-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const st = btn.dataset.sticker || '';
+          selectedPraiseSticker = (selectedPraiseSticker === st) ? '' : st;
+          document.querySelectorAll('.praise-sticker-btn').forEach(b => {
+            b.classList.toggle('play', b.dataset.sticker === selectedPraiseSticker);
+          });
+        });
+      });
+
+      document.getElementById('savePraiseBtn').addEventListener('click', async () => {
+        const comment = document.getElementById('praiseCommentInput').value.trim();
+        const sticker = selectedPraiseSticker || (state.praise && state.praise.sticker) || '';
+        try {
+          await apiCall('api/praise', 'POST', { praise_sticker: sticker, praise_comment: comment });
+          showToast('칭찬 답장과 스티커를 남겼어요! 💌');
+        } catch (err) { showToast(err.message); }
+      });
+
+      document.getElementById('luckyDrawBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('luckyDrawBtn');
+        btn.disabled = true;
+        try {
+          const res = await apiCall('api/lucky/draw', 'POST');
+          const lr = res.lucky_result || {};
+          const title = lr.title || '결과 확인';
+          document.getElementById('luckyResultEmoji').textContent = lr.kind === 'miss' ? '🍀' : (lr.kind === 'stamp' ? '⭐' : '🎫');
+          document.getElementById('luckyResultTitle').textContent = title;
+          document.getElementById('luckyResultDesc').textContent =
+            lr.kind === 'miss'
+              ? '아쉽지만 다음 기회에! 내일 또 도전해 보자!'
+              : lr.kind === 'stamp'
+                ? '축하해요! 보너스 도장 1개가 바로 추가되었어요!'
+                : '축하해요! 아래 [보유 아이템 / 쿠폰함]에 저장되었어요!';
+          document.getElementById('luckyResultModal').classList.remove('hidden');
+          if (lr.kind !== 'miss') {
+            playChime();
+            launchConfetti();
+          }
+          showBoardCompletedIfNeeded(res);
+        } catch (err) {
+          showToast(err.message);
+          btn.disabled = false;
+        }
+      });
+
       document.getElementById('awardTodayBtn').addEventListener('click', async () => {
         try {
-          const res = await apiCall('api/stamps/award_today', 'POST');
+          const comment = document.getElementById('praiseCommentInput').value.trim();
+          const sticker = selectedPraiseSticker || (state.praise && state.praise.sticker) || '';
+          const res = await apiCall('api/stamps/award_today', 'POST', { praise_sticker: sticker, praise_comment: comment });
           playChime();
           launchConfetti();
           showBoardCompletedIfNeeded(res);
@@ -2539,8 +2904,11 @@
         }
         const titleInput = document.getElementById('newTaskTitle');
         const qInput = document.getElementById('newTaskQuestion');
+        const vocabInput = document.getElementById('newTaskVocab');
+        const completion_mode = document.getElementById('newTaskMode').value;
         const title = titleInput.value.trim();
         const question = qInput.value.trim();
+        const vocab_list = vocabInput.value.trim();
         const minutes = parseInt(document.getElementById('newTaskMin').value, 10) || 20;
         const target_date = newTaskDateEl.value || state.today_date || getKstDateStr(0);
         if (!title) {
@@ -2548,10 +2916,19 @@
           titleInput.focus();
           return;
         }
+        if (completion_mode === 'vocab' && parseVocabLines(vocab_list).length === 0) {
+          showToast("영단어를 '단어 : 뜻' 형식으로 한 줄 이상 넣어 주세요!");
+          vocabInput.focus();
+          return;
+        }
         try {
-          await apiCall('api/tasks', 'POST', { subject: subj, title, minutes, question, target_date });
+          await apiCall('api/tasks', 'POST', { subject: subj, title, minutes, question, target_date, completion_mode, vocab_list });
           titleInput.value = '';
           qInput.value = '';
+          vocabInput.value = '';
+          document.getElementById('newTaskMode').value = 'question';
+          document.getElementById('newTaskQuestionRow').classList.remove('hidden');
+          document.getElementById('newTaskVocabRow').classList.add('hidden');
           if (selEl.value === '__custom__') {
             customSubjEl.value = '';
             customSubjEl.classList.add('hidden');

@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import random
 import sqlite3
 import threading
 import time
@@ -151,7 +152,9 @@ def init_db(conn):
                 focus_added_sec INTEGER NOT NULL DEFAULT 0,
                 sort_order INTEGER NOT NULL DEFAULT 0,
                 target_date TEXT NOT NULL DEFAULT '',
-                photo_data TEXT NOT NULL DEFAULT ''
+                photo_data TEXT NOT NULL DEFAULT '',
+                completion_mode TEXT NOT NULL DEFAULT 'question',
+                vocab_list TEXT NOT NULL DEFAULT ''
             )
             """
         )
@@ -209,7 +212,21 @@ def init_db(conn):
                 title TEXT NOT NULL,
                 minutes INTEGER NOT NULL DEFAULT 20,
                 question TEXT NOT NULL DEFAULT '',
-                sort_order INTEGER NOT NULL DEFAULT 0
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                completion_mode TEXT NOT NULL DEFAULT 'question',
+                vocab_list TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS coupons (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'lucky',
+                status TEXT NOT NULL DEFAULT 'active',
+                acquired_at TEXT NOT NULL,
+                used_at TEXT NOT NULL DEFAULT ''
             )
             """
         )
@@ -238,6 +255,10 @@ def init_db(conn):
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_date TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completion_mode TEXT NOT NULL DEFAULT 'question'",
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS vocab_list TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE routine_tasks ADD COLUMN IF NOT EXISTS completion_mode TEXT NOT NULL DEFAULT 'question'",
+                "ALTER TABLE routine_tasks ADD COLUMN IF NOT EXISTS vocab_list TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE task_history ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
             ):
                 conn.execute(col_sql)
@@ -249,6 +270,10 @@ def init_db(conn):
                 "ALTER TABLE tasks ADD COLUMN focus_added_sec INTEGER NOT NULL DEFAULT 0",
                 "ALTER TABLE tasks ADD COLUMN target_date TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN photo_data TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE tasks ADD COLUMN completion_mode TEXT NOT NULL DEFAULT 'question'",
+                "ALTER TABLE tasks ADD COLUMN vocab_list TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE routine_tasks ADD COLUMN completion_mode TEXT NOT NULL DEFAULT 'question'",
+                "ALTER TABLE routine_tasks ADD COLUMN vocab_list TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE task_history ADD COLUMN photo_data TEXT NOT NULL DEFAULT ''",
             ):
                 try:
@@ -362,9 +387,11 @@ def read_board(conn):
             "order": r["sort_order"],
             "target_date": r["target_date"] or t_key,
             "photo_data": r["photo_data"] or "",
+            "completion_mode": r["completion_mode"] or "question",
+            "vocab_list": r["vocab_list"] or "",
         }
         for r in conn.execute(
-            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date, photo_data FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
+            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date, photo_data, completion_mode, vocab_list FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
             (t_key,),
         ).fetchall()
     ]
@@ -379,9 +406,11 @@ def read_board(conn):
             "question": r["question"] or "",
             "order": r["sort_order"],
             "target_date": r["target_date"],
+            "completion_mode": r["completion_mode"] or "question",
+            "vocab_list": r["vocab_list"] or "",
         }
         for r in conn.execute(
-            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date FROM tasks WHERE target_date > ? ORDER BY target_date ASC, sort_order ASC, id ASC",
+            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date, completion_mode, vocab_list FROM tasks WHERE target_date > ? ORDER BY target_date ASC, sort_order ASC, id ASC",
             (t_key,),
         ).fetchall()
     ]
@@ -425,6 +454,22 @@ def read_board(conn):
     ]
     routine_count_row = conn.execute("SELECT COUNT(*) AS c FROM routine_tasks").fetchone()
     routine_count = int(routine_count_row["c"] if routine_count_row else 0)
+    coupons = [
+        {
+            "id": r["id"],
+            "title": r["title"],
+            "source": r["source"],
+            "status": r["status"],
+            "acquired_at": r["acquired_at"],
+            "used_at": r["used_at"],
+        }
+        for r in conn.execute(
+            "SELECT id, title, source, status, acquired_at, used_at FROM coupons ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, acquired_at DESC, id DESC LIMIT 30"
+        ).fetchall()
+    ]
+    lucky_avail = meta.get("lucky_box_available_date", "") == t_key
+    lucky_drawn = meta.get("lucky_box_drawn_date", "") == t_key
+    lucky_last = meta.get("lucky_box_last_result", "") if lucky_drawn else ""
     try:
         live_timer = json.loads(meta.get("live_timer", "{}") or "{}")
     except Exception:
@@ -439,6 +484,17 @@ def read_board(conn):
         "weekly_success_count": sum(1 for d in weekly_days if d["awarded"]),
         "shop_items": shop_items,
         "shop_redemptions": shop_redemptions,
+        "coupons": coupons,
+        "lucky_box": {
+            "available": lucky_avail and not lucky_drawn,
+            "drawn_today": lucky_drawn,
+            "last_result": lucky_last,
+        },
+        "praise": {
+            "sticker": meta.get("praise_sticker", ""),
+            "comment": meta.get("praise_comment", ""),
+            "date": meta.get("praise_date", ""),
+        },
         "routine_count": routine_count,
         "live_timer": live_timer,
         "cheer_msg": meta.get("cheer_msg", "재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍"),
@@ -716,6 +772,8 @@ def api_add_task():
     subject = str(body.get("subject", "기타")).strip() or "기타"
     minutes = max(1, min(180, int(body.get("minutes", 20) or 20)))
     question = str(body.get("question", "")).strip()[:100]
+    completion_mode = "vocab" if body.get("completion_mode") == "vocab" else "question"
+    vocab_list = str(body.get("vocab_list", "")).strip()[:3000]
     target_date = str(body.get("target_date", "")).strip()[:10] or today_kst()
     task_id = str(int(time.time() * 1000))
 
@@ -725,8 +783,8 @@ def api_add_task():
         max_row = conn.execute("SELECT COALESCE(MAX(sort_order), 0) AS m FROM tasks").fetchone()
         max_order = int(max_row["m"] if max_row else 0)
         conn.execute(
-            "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order, target_date) VALUES (?, ?, ?, ?, 0, '', ?, 0, ?, ?)",
-            (task_id, subject, title, minutes, question, max_order + 1, target_date),
+            "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order, target_date, completion_mode, vocab_list) VALUES (?, ?, ?, ?, 0, '', ?, 0, ?, ?, ?, ?)",
+            (task_id, subject, title, minutes, question, max_order + 1, target_date, completion_mode, vocab_list),
         )
         conn.commit()
         return jsonify(read_board(conn))
@@ -746,14 +804,16 @@ def api_edit_task(task_id):
     subject = str(body.get("subject", "기타")).strip() or "기타"
     minutes = max(1, min(180, int(body.get("minutes", 20) or 20)))
     question = str(body.get("question", "")).strip()[:100]
+    completion_mode = "vocab" if body.get("completion_mode") == "vocab" else "question"
+    vocab_list = str(body.get("vocab_list", "")).strip()[:3000]
     target_date = str(body.get("target_date", "")).strip()[:10] or today_kst()
 
     conn = get_db()
     try:
         init_db(conn)
         conn.execute(
-            "UPDATE tasks SET subject = ?, title = ?, minutes = ?, question = ?, target_date = ? WHERE id = ?",
-            (subject, title, minutes, question, target_date, task_id),
+            "UPDATE tasks SET subject = ?, title = ?, minutes = ?, question = ?, target_date = ?, completion_mode = ?, vocab_list = ? WHERE id = ?",
+            (subject, title, minutes, question, target_date, completion_mode, vocab_list, task_id),
         )
         conn.commit()
         return jsonify(read_board(conn))
@@ -982,19 +1042,133 @@ def api_award_today():
     err = require_admin()
     if err:
         return err
+    body = request.get_json(silent=True) or {}
+    sticker = str(body.get("praise_sticker", "")).strip()[:20]
+    comment = str(body.get("praise_comment", "")).strip()[:160]
     conn = get_db()
     try:
         init_db(conn)
+        t_key = today_kst()
         set_meta(conn, "today_stamp_awarded", "1")
+        set_meta(conn, "lucky_box_available_date", t_key)
+        if sticker or comment:
+            set_meta(conn, "praise_sticker", sticker)
+            set_meta(conn, "praise_comment", comment)
+            set_meta(conn, "praise_date", t_key)
         conn.execute(
             "INSERT INTO daily_awards (award_date) VALUES (?) ON CONFLICT(award_date) DO NOTHING",
-            (today_kst(),),
+            (t_key,),
         )
         stamp_res = add_one_stamp(conn)
         conn.commit()
         data = read_board(conn)
         data.update(stamp_res)
         return jsonify(data)
+    finally:
+        conn.close()
+
+
+@app.post("/api/praise")
+def api_praise():
+    err = require_admin()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    sticker = str(body.get("praise_sticker", "")).strip()[:20]
+    comment = str(body.get("praise_comment", "")).strip()[:160]
+    conn = get_db()
+    try:
+        init_db(conn)
+        set_meta(conn, "praise_sticker", sticker)
+        set_meta(conn, "praise_comment", comment)
+        set_meta(conn, "praise_date", today_kst())
+        conn.commit()
+        return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+LUCKY_POOL = [
+    ("꽝 (다음 기회에!)", 45, "miss"),
+    ("보너스 도장 +1개", 25, "stamp"),
+    ("단어 재시험 패스권", 12, "coupon"),
+    ("내일 단어시험 면제권", 10, "coupon"),
+    ("수학 숙제 면제권", 8, "coupon"),
+]
+
+
+@app.post("/api/lucky/draw")
+def api_lucky_draw():
+    conn = get_db()
+    try:
+        init_db(conn)
+        t_key = today_kst()
+        avail_row = conn.execute("SELECT value FROM meta WHERE key = 'lucky_box_available_date'").fetchone()
+        drawn_row = conn.execute("SELECT value FROM meta WHERE key = 'lucky_box_drawn_date'").fetchone()
+        if not avail_row or avail_row["value"] != t_key:
+            return jsonify(ok=False, error="오늘의 칭찬 도장을 받은 뒤에 뽑을 수 있어요!"), 400
+        if drawn_row and drawn_row["value"] == t_key:
+            return jsonify(ok=False, error="오늘의 행운 뽑기는 이미 사용했어요!"), 400
+
+        weights = [x[1] for x in LUCKY_POOL]
+        picked_title, _, picked_kind = random.choices(LUCKY_POOL, weights=weights, k=1)[0]
+
+        set_meta(conn, "lucky_box_drawn_date", t_key)
+        set_meta(conn, "lucky_box_last_result", picked_title)
+
+        stamp_res = {}
+        if picked_kind == "stamp":
+            stamp_res = add_one_stamp(conn)
+        elif picked_kind == "coupon":
+            cid = f"cp_{int(time.time() * 1000)}"
+            conn.execute(
+                "INSERT INTO coupons (id, title, source, status, acquired_at, used_at) VALUES (?, ?, 'lucky', 'active', ?, '')",
+                (cid, picked_title, f"{t_key} {time_hm_kst()}"),
+            )
+
+        conn.commit()
+
+        wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
+        if wh_row and wh_row["value"]:
+            wh_url = wh_row["value"]
+            threading.Thread(
+                target=send_discord_text,
+                args=(wh_url, f"🎁 재훈이가 오늘의 행운 뽑기에서 **{picked_title}**에 당첨됐어요!"),
+                daemon=True,
+            ).start()
+
+        data = read_board(conn)
+        data.update(stamp_res)
+        data["lucky_result"] = {"title": picked_title, "kind": picked_kind}
+        return jsonify(data)
+    finally:
+        conn.close()
+
+
+@app.post("/api/coupons/<coupon_id>/use")
+def api_use_coupon(coupon_id):
+    conn = get_db()
+    try:
+        init_db(conn)
+        row = conn.execute("SELECT id, title, status FROM coupons WHERE id = ?", (coupon_id,)).fetchone()
+        if row is None:
+            return jsonify(ok=False, error="쿠폰을 찾지 못했어요."), 404
+        if row["status"] == "used":
+            return jsonify(ok=False, error="이미 사용한 쿠폰이에요."), 400
+        conn.execute(
+            "UPDATE coupons SET status = 'used', used_at = ? WHERE id = ?",
+            (f"{today_kst()} {time_hm_kst()}", coupon_id),
+        )
+        conn.commit()
+        wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
+        if wh_row and wh_row["value"]:
+            wh_url = wh_row["value"]
+            threading.Thread(
+                target=send_discord_text,
+                args=(wh_url, f"🎫 재훈이가 보유 아이템 **{row['title']}**을(를) 사용했어요!"),
+                daemon=True,
+            ).start()
+        return jsonify(read_board(conn))
     finally:
         conn.close()
 
@@ -1354,6 +1528,7 @@ def api_admin_backup():
             "shop_redemptions": [dict(r) for r in conn.execute("SELECT * FROM shop_redemptions ORDER BY requested_at DESC, id DESC").fetchall()],
             "routine_tasks": [dict(r) for r in conn.execute("SELECT * FROM routine_tasks ORDER BY sort_order ASC, id ASC").fetchall()],
             "task_history": [dict(r) for r in conn.execute("SELECT * FROM task_history ORDER BY record_date DESC, completed_at DESC").fetchall()],
+            "coupons": [dict(r) for r in conn.execute("SELECT * FROM coupons ORDER BY acquired_at DESC, id DESC").fetchall()],
         }
         return jsonify(ok=True, backup=backup)
     finally:
@@ -1374,12 +1549,12 @@ def api_admin_restore():
     conn = get_db()
     try:
         init_db(conn)
-        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history"):
+        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history", "coupons"):
             conn.execute(f"DELETE FROM {tbl}")
 
         for r in backup.get("tasks", []):
             conn.execute(
-                "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order, target_date, photo_data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order, target_date, photo_data, completion_mode, vocab_list) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(r.get("id", "")),
                     str(r.get("subject", "기타")),
@@ -1392,6 +1567,8 @@ def api_admin_restore():
                     int(r.get("sort_order", 0) or 0),
                     str(r.get("target_date", "")),
                     str(r.get("photo_data", "")),
+                    str(r.get("completion_mode", "question")),
+                    str(r.get("vocab_list", "")),
                 ),
             )
         for r in backup.get("stamps", []):
@@ -1446,6 +1623,19 @@ def api_admin_restore():
                     str(r.get("question", "")),
                     str(r.get("completed_at", "")),
                     str(r.get("photo_data", "")),
+                ),
+            )
+
+        for r in backup.get("coupons", []):
+            conn.execute(
+                "INSERT INTO coupons (id, title, source, status, acquired_at, used_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    str(r["id"]),
+                    str(r.get("title", "")),
+                    str(r.get("source", "lucky")),
+                    str(r.get("status", "active")),
+                    str(r.get("acquired_at", "")),
+                    str(r.get("used_at", "")),
                 ),
             )
 
