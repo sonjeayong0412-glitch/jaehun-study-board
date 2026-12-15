@@ -2179,7 +2179,7 @@
       // 답변을 쓰는 중에 5초 동기화가 들어와도 입력한 글이 날아가지 않게
       // 질문별 초안(문구·사진)을 따로 들고 있다가 다시 그린다.
       const qaDrafts = {};
-      let adminQaSig = '';
+      let adminQaSig = null;  // null이면 아직 한 번도 그리지 않았다는 뜻
 
       function qaDraftFor(q) {
         if (!qaDrafts[q.id]) {
@@ -2201,7 +2201,7 @@
         try {
           await apiCall('api/admin/questions/' + encodeURIComponent(q.id) + '/answer', 'POST', payload);
           delete qaDrafts[q.id];
-          adminQaSig = '';
+          adminQaSig = null;
           renderAdminQuestions(true);
           playChime();
           showToast('답변을 보냈어요. 재훈이 화면에 바로 보여요.');
@@ -2216,7 +2216,7 @@
         try {
           await apiCall('api/admin/questions/' + encodeURIComponent(q.id), 'DELETE');
           delete qaDrafts[q.id];
-          adminQaSig = '';
+          adminQaSig = null;
           renderAdminQuestions(true);
           showToast('질문을 정리했어요.');
         } catch (err) {
