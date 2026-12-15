@@ -282,11 +282,18 @@ def init_db(conn):
         elif last_row["value"] != t_key:
             pre_row = conn.execute("SELECT COUNT(*) AS c FROM tasks WHERE target_date = ?", (t_key,)).fetchone()
             has_pre = int(pre_row["c"] if pre_row else 0) > 0
+            # Unfinished tasks from previous days ALWAYS carry over to today
+            conn.execute(
+                "UPDATE tasks SET target_date = ? WHERE done = 0 AND (target_date = '' OR target_date < ?)",
+                (t_key, t_key),
+            )
             if has_pre:
-                conn.execute("DELETE FROM tasks WHERE target_date = '' OR target_date < ?", (t_key,))
+                # Completed tasks from previous days are already in task_history; remove them so pre-scheduled tasks take over
+                conn.execute("DELETE FROM tasks WHERE done = 1 AND (target_date = '' OR target_date < ?)", (t_key,))
             else:
+                # No pre-scheduled tasks: reset completed tasks for today
                 conn.execute(
-                    "UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0, target_date = ? WHERE target_date = '' OR target_date < ?",
+                    "UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0, target_date = ? WHERE done = 1 AND (target_date = '' OR target_date < ?)",
                     (t_key, t_key),
                 )
             streak_row = conn.execute("SELECT value FROM meta WHERE key = 'last_streak_date'").fetchone()
