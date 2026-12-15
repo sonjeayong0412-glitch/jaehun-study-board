@@ -538,6 +538,11 @@ def home():
     return send_from_directory(BASE_DIR, "index.html")
 
 
+@app.get("/ping")
+def ping():
+    return "pong", 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+
 @app.get("/api/load")
 def api_load():
     conn = get_db()
@@ -1260,6 +1265,130 @@ def api_admin_history():
             })
         days = [{"date": d, "items": items} for d, items in sorted(grouped.items(), reverse=True)]
         return jsonify(ok=True, days=days)
+    finally:
+        conn.close()
+
+
+@app.get("/api/admin/backup")
+def api_admin_backup():
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        init_db(conn)
+        backup = {
+            "version": 1,
+            "exported_at": now_kst().strftime("%Y-%m-%d %H:%M:%S"),
+            "tasks": [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY sort_order ASC, id ASC").fetchall()],
+            "stamps": [dict(r) for r in conn.execute("SELECT * FROM stamps ORDER BY slot ASC").fetchall()],
+            "meta": [dict(r) for r in conn.execute("SELECT * FROM meta ORDER BY key ASC").fetchall()],
+            "daily_awards": [dict(r) for r in conn.execute("SELECT * FROM daily_awards ORDER BY award_date ASC").fetchall()],
+            "shop_items": [dict(r) for r in conn.execute("SELECT * FROM shop_items ORDER BY sort_order ASC, id ASC").fetchall()],
+            "shop_redemptions": [dict(r) for r in conn.execute("SELECT * FROM shop_redemptions ORDER BY requested_at DESC, id DESC").fetchall()],
+            "routine_tasks": [dict(r) for r in conn.execute("SELECT * FROM routine_tasks ORDER BY sort_order ASC, id ASC").fetchall()],
+            "task_history": [dict(r) for r in conn.execute("SELECT * FROM task_history ORDER BY record_date DESC, completed_at DESC").fetchall()],
+        }
+        return jsonify(ok=True, backup=backup)
+    finally:
+        conn.close()
+
+
+@app.post("/api/admin/restore")
+def api_admin_restore():
+    global _last_checked_date
+    err = require_admin()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    backup = body.get("backup") if isinstance(body.get("backup"), dict) else body
+    if not isinstance(backup, dict) or "tasks" not in backup or "meta" not in backup:
+        return jsonify(ok=False, error="올바른 백업 JSON 파일이 아니에요."), 400
+
+    conn = get_db()
+    try:
+        init_db(conn)
+        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history"):
+            conn.execute(f"DELETE FROM {tbl}")
+
+        for r in backup.get("tasks", []):
+            conn.execute(
+                "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order, target_date, photo_data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(r.get("id", "")),
+                    str(r.get("subject", "기타")),
+                    str(r.get("title", "")),
+                    int(r.get("minutes", 20) or 20),
+                    int(r.get("done", 0) or 0),
+                    str(r.get("memo", "")),
+                    str(r.get("question", "")),
+                    int(r.get("focus_added_sec", 0) or 0),
+                    int(r.get("sort_order", 0) or 0),
+                    str(r.get("target_date", "")),
+                    str(r.get("photo_data", "")),
+                ),
+            )
+        for r in backup.get("stamps", []):
+            conn.execute(
+                "INSERT INTO stamps (slot, stamped_date) VALUES (?, ?)",
+                (int(r["slot"]), str(r.get("stamped_date", ""))),
+            )
+        for r in backup.get("meta", []):
+            set_meta(conn, str(r["key"]), str(r.get("value", "")))
+        for r in backup.get("daily_awards", []):
+            conn.execute("INSERT INTO daily_awards (award_date) VALUES (?)", (str(r["award_date"]),))
+        for r in backup.get("shop_items", []):
+            conn.execute(
+                "INSERT INTO shop_items (id, title, cost, sort_order) VALUES (?, ?, ?, ?)",
+                (str(r["id"]), str(r["title"]), int(r.get("cost", 5) or 5), int(r.get("sort_order", 0) or 0)),
+            )
+        for r in backup.get("shop_redemptions", []):
+            conn.execute(
+                "INSERT INTO shop_redemptions (id, item_id, item_title, cost, status, requested_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(r["id"]),
+                    str(r.get("item_id", "")),
+                    str(r.get("item_title", "")),
+                    int(r.get("cost", 5) or 5),
+                    str(r.get("status", "pending")),
+                    str(r.get("requested_at", "")),
+                    str(r.get("resolved_at", "")),
+                ),
+            )
+        for r in backup.get("routine_tasks", []):
+            conn.execute(
+                "INSERT INTO routine_tasks (id, subject, title, minutes, question, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    str(r["id"]),
+                    str(r.get("subject", "기타")),
+                    str(r.get("title", "")),
+                    int(r.get("minutes", 20) or 20),
+                    str(r.get("question", "")),
+                    int(r.get("sort_order", 0) or 0),
+                ),
+            )
+        for r in backup.get("task_history", []):
+            conn.execute(
+                "INSERT INTO task_history (record_date, task_id, subject, title, minutes, memo, question, completed_at, photo_data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(r["record_date"]),
+                    str(r["task_id"]),
+                    str(r.get("subject", "기타")),
+                    str(r.get("title", "")),
+                    int(r.get("minutes", 20) or 20),
+                    str(r.get("memo", "")),
+                    str(r.get("question", "")),
+                    str(r.get("completed_at", "")),
+                    str(r.get("photo_data", "")),
+                ),
+            )
+
+        _last_checked_date = None
+        conn.commit()
+        return jsonify(read_board(conn))
+    except Exception as e:
+        conn.rollback()
+        return jsonify(ok=False, error=f"복원 실패: {e}"), 400
     finally:
         conn.close()
 

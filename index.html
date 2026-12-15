@@ -1227,10 +1227,17 @@
       <div id="adminShopItemsList" class="shop-list" style="margin-bottom: 10px;"></div>
 
       <div class="admin-section-title">6. 📅 지난 학습 기록 (히스토리)</div>
-      <div class="form-row" style="margin-bottom: 0;">
+      <div class="form-row">
         <button id="toggleHistoryBtn" class="mini-btn" type="button" style="width: 100%; padding: 10px;">📅 지난 기록 보기 펼치기</button>
       </div>
       <div id="adminHistoryBox" class="hidden"></div>
+
+      <div class="admin-section-title">7. 데이터 백업 & 복원</div>
+      <div class="form-row" style="margin-bottom: 0; gap: 8px;">
+        <button id="downloadBackupBtn" class="mini-btn" type="button" style="flex:1; padding: 10px; background: var(--blue-soft); color: var(--blue); border-color: transparent;">💾 전체 데이터 백업 (JSON)</button>
+        <label class="mini-btn" for="restoreBackupInput" style="flex:1; padding: 10px; background: var(--surface-soft); text-align: center; cursor: pointer;">📂 백업 파일 불러오기 (복원)</label>
+        <input id="restoreBackupInput" type="file" accept=".json,application/json" class="hidden" />
+      </div>
     </section>
 
     <main class="main-grid">
@@ -2698,6 +2705,43 @@
           await apiCall('api/routine/load', 'POST');
           showToast('기본 루틴을 오늘 할 일로 불러왔어요! 📥');
         } catch (err) { showToast(err.message); }
+      });
+
+      document.getElementById('downloadBackupBtn').addEventListener('click', async () => {
+        try {
+          const res = await fetch('api/admin/backup', {
+            headers: adminPin ? { 'X-Admin-Pin': adminPin } : {}
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || '백업 실패');
+          const blob = new Blob([JSON.stringify(data.backup, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `jaehun_board_backup_${getKstDateStr(0)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('전체 데이터 백업 파일을 다운로드했어요! 💾');
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+
+      document.getElementById('restoreBackupInput').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          await apiCall('api/admin/restore', 'POST', { backup: parsed });
+          showToast('백업 파일로 데이터를 복원했어요! 📂');
+        } catch (err) {
+          showToast(err.message || '올바른 백업 JSON 파일이 아니에요.');
+        } finally {
+          e.target.value = '';
+        }
       });
 
       let historyOpen = false;
