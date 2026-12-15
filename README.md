@@ -51,3 +51,15 @@ python app.py
 형은 `?admin=true` 관리자 모드의 **1. 질문 & 답변 관리**에서 답변(문구 + 해설 사진)을 남기고,
 재훈이 화면에는 5초 안에 할 일 아래 `형 답변`으로 표시되며 알림음과 배너로 알려 줍니다.
 질문 · 답변은 전체 데이터 백업(JSON)에도 함께 담깁니다.
+
+## 과목별 공부 시간 · 오늘 공부 총시간
+과목 타이머는 고른 과목의 **오늘 누적 시간**을 그대로 이어서 잽니다(00:00부터 다시 시작하지 않음).
+다른 과목 버튼을 누르면 그때까지 잰 시간이 `subject_study_times`(날짜·과목별 초)에 더해지고,
+새 과목은 그 과목의 오늘 누적에서 이어집니다. 그 밖에 20초마다, 잠시 멈출 때, 초기화할 때,
+뽀모도로로 넘어갈 때, 화면을 닫거나 다른 앱으로 갈 때(`pagehide`/`visibilitychange`)에도 저장합니다.
+
+- `POST /api/timer/subject_save` — `{subject, seconds, date}`: 이번에 잰 초만 더하기
+- `POST /api/timer/subject_reset` — `{subject}`: 초기화를 두 번 누르면 그 과목의 오늘 기록을 지움
+- `/api/state` 응답: `subject_times`(과목→초), `subject_total_sec`, `study_total_sec`(= 과목별 합계 + 뽀모도로), `study_date`
+- 뽀모도로·할 일 완료 집중은 기존처럼 `focus_sec_{날짜}`(`focus_today_sec`)에 쌓이고, 총시간은 둘을 더한 값입니다.
+- 자정이 지나면 `study_date`가 바뀌며 오늘 기록이 새로 시작합니다. 전체 백업(JSON, version 3)에 `subject_study_times`가 들어갑니다.

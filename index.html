@@ -885,6 +885,67 @@
       padding: 6px 12px;
       border-radius: 8px;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .chip-time {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      background: var(--surface-soft);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .preset-chip.active .chip-time {
+      color: #FFFFFF;
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .timer-digits.is-long {
+      font-size: 23px;
+    }
+
+    /* 오늘 공부 총시간 */
+    .study-total {
+      width: 100%;
+      background: var(--surface-soft);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      text-align: left;
+    }
+
+    .study-total-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .study-total-label {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .study-total-value {
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--blue-ink);
+    }
+
+    .study-total-breakdown {
+      margin-top: 3px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+      word-break: keep-all;
     }
 
     .preset-chip.active {
@@ -928,6 +989,12 @@
       border-bottom: 3px solid var(--border);
       flex: 0.55;
       transition: transform 0.08s ease;
+    }
+
+    .timer-btn.reset.armed {
+      background: var(--amber-soft);
+      color: var(--amber-ink);
+      border-bottom-color: rgba(245, 158, 11, 0.5);
     }
 
     .timer-btn.reset:active {
@@ -1640,6 +1707,13 @@
             <span id="timerStatusPill" class="pill-stat">준비됨</span>
           </div>
           <div class="timer-wrap">
+            <div class="study-total" id="studyTotalBox">
+              <div class="study-total-row">
+                <span class="study-total-label">오늘 공부 총시간</span>
+                <span id="studyTotalText" class="study-total-value">0분</span>
+              </div>
+              <div id="studyTotalBreakdown" class="study-total-breakdown">과목 타이머를 켜면 여기에 차곡차곡 쌓여요</div>
+            </div>
             <div class="timer-mode-tabs">
               <button id="modeSubjectBtn" class="timer-mode-tab active" type="button">과목 타이머</button>
               <button id="modePomodoroBtn" class="timer-mode-tab" type="button">뽀모도로</button>
@@ -2567,8 +2641,7 @@
           });
         }
         document.getElementById('streakBadge').textContent = `연속 ${state.streak_days || 0}일째`;
-        const focusMin = Math.floor((state.focus_today_sec || 0) / 60);
-        document.getElementById('todayFocusText').textContent = `오늘 집중 ${focusMin}분`;
+        // 오늘 공부 총시간은 renderStudyTotal()이 그린다 (과목별 + 뽀모도로)
 
         const cheer = state.cheer_msg || '재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍';
         document.getElementById('cheerDisplay').textContent = cheer;
@@ -3600,7 +3673,9 @@
         renderWeeklyCalendar();
         renderStamps();
         renderShop();
+        mergeSubjectTimes(state.subject_times, state.today_date || state.study_date);
         renderSubjectTimerChips();
+        renderStudyTotal();
         updateSmsLinks();
       }
 
@@ -4014,6 +4089,138 @@
       let activeTaskId = null;
       let isBreakMode = false;
 
+      // 과목별 오늘 공부 시간(초). 서버에 저장된 값 + 응답을 기다리는 값 + 아직 못 보낸 이번 측정을 합쳐 보여 준다.
+      let subjectTimes = {};
+      let subjectPendingSec = {};
+      let subjectTimesDate = '';
+      let subjectRunSec = 0;
+      let resetArmed = false;
+      let resetArmTimer = null;
+
+      function fmtMinutes(sec) {
+        const v = Math.max(0, Math.floor(sec || 0));
+        const h = Math.floor(v / 3600);
+        const m = Math.floor((v % 3600) / 60);
+        if (h > 0) return m > 0 ? `${h}시간 ${m}분` : `${h}시간`;
+        if (m > 0) return `${m}분`;
+        return v > 0 ? '1분 미만' : '0분';
+      }
+
+      function fmtClock(sec) {
+        const v = Math.max(0, Math.floor(sec || 0));
+        const two = (n) => String(n).padStart(2, '0');
+        const h = Math.floor(v / 3600);
+        const m = Math.floor((v % 3600) / 60);
+        const s = v % 60;
+        return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${two(m)}:${two(s)}`;
+      }
+
+      function subjectBaseSec(subj) {
+        if (!subj) return 0;
+        return Math.max(0, subjectTimes[subj] || 0) + Math.max(0, subjectPendingSec[subj] || 0);
+      }
+
+      function subjectSecNow() {
+        if (!selectedSubject) return 0;
+        return subjectBaseSec(selectedSubject) + subjectRunSec;
+      }
+
+      function pomodoroSecNow() {
+        return Math.max(0, parseInt(state.focus_today_sec, 10) || 0);
+      }
+
+      // 서버가 준 오늘 과목별 시간으로 맞춘다(그 사이 보낸 값은 subjectPendingSec에 남아 있다)
+      function mergeSubjectTimes(incoming, dateKey) {
+        const key = dateKey || state.today_date || state.study_date || '';
+        // 자정이 지나 서버가 새 날짜를 주면 오늘 기록은 0부터 새로 센다
+        if (subjectTimesDate && key && subjectTimesDate !== key) {
+          subjectTimes = {};
+          subjectPendingSec = {};
+          subjectRunSec = 0;
+        }
+        if (key) subjectTimesDate = key;
+        const next = {};
+        Object.keys(incoming || {}).forEach(k => {
+          const v = Math.max(0, parseInt(incoming[k], 10) || 0);
+          if (v > 0) next[k] = v;
+        });
+        subjectTimes = next;
+      }
+
+      // 오늘 공부 총시간: 과목별 누적 + 이번 측정 + 뽀모도로(할 일 완료 집중 포함)
+      function renderStudyTotal() {
+        const per = {};
+        const names = new Set(Object.keys(subjectTimes).concat(Object.keys(subjectPendingSec)));
+        names.forEach(k => {
+          const v = subjectBaseSec(k) + (k === selectedSubject ? subjectRunSec : 0);
+          if (v > 0) per[k] = v;
+        });
+        const subjectSum = Object.keys(per).reduce((sum, k) => sum + per[k], 0);
+        const total = subjectSum + pomodoroSecNow();
+
+        const totalEl = document.getElementById('studyTotalText');
+        if (totalEl) {
+          const text = fmtMinutes(total);
+          if (totalEl.textContent !== text) totalEl.textContent = text;
+        }
+        const headerEl = document.getElementById('todayFocusText');
+        if (headerEl) {
+          const hText = `오늘 공부 ${fmtMinutes(total)}`;
+          if (headerEl.textContent !== hText) headerEl.textContent = hText;
+        }
+        const bdEl = document.getElementById('studyTotalBreakdown');
+        if (bdEl) {
+          const parts = Object.keys(per)
+            .sort((a, b) => per[b] - per[a])
+            .map(k => `${k} ${fmtMinutes(per[k])}`);
+          const pomo = pomodoroSecNow();
+          if (pomo > 0) parts.push(`뽀모도로 ${fmtMinutes(pomo)}`);
+          const bdText = parts.length ? parts.join(' · ') : '과목 타이머를 켜면 여기에 차곡차곡 쌓여요';
+          if (bdEl.textContent !== bdText) bdEl.textContent = bdText;
+        }
+      }
+
+      // 이번에 잰 시간을 그 과목의 오늘 누적에 더하고 서버에 보낸다
+      async function flushSubjectTime(keepalive) {
+        const subj = selectedSubject;
+        const sec = subjectRunSec;
+        if (!subj || sec <= 0) return;
+        subjectRunSec = 0;
+        subjectPendingSec[subj] = Math.max(0, subjectPendingSec[subj] || 0) + sec;
+        renderStudyTotal();
+        renderSubjectTimerChips();
+        refreshSubjectLabels();
+        const settle = () => {
+          const left = Math.max(0, (subjectPendingSec[subj] || 0) - sec);
+          if (left > 0) subjectPendingSec[subj] = left;
+          else delete subjectPendingSec[subj];
+        };
+        try {
+          const res = await fetch('api/timer/subject_save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: Boolean(keepalive),
+            body: JSON.stringify({ subject: subj, seconds: sec, date: subjectTimesDate || state.today_date || '' })
+          });
+          if (!res.ok) throw new Error('save failed');
+          const data = await res.json();
+          settle();
+          if (data && data.subject_times) {
+            mergeSubjectTimes(data.subject_times, data.study_date || data.today_date);
+          }
+          renderStudyTotal();
+          renderSubjectTimerChips();
+          // 관리자 화면의 실시간 배너도 오늘 과목별 시간과 같이 움직이게 한다
+          if (timerMode === 'subject') pushLiveTimerState(Boolean(timerInterval));
+        } catch (e) {
+          // 저장에 실패하면 다음 저장 때 다시 보낸다
+          settle();
+          if (selectedSubject === subj) subjectRunSec += sec;
+          renderStudyTotal();
+          renderSubjectTimerChips();
+        }
+      }
+
       function getTodaySubjects() {
         const list = [];
         (state.tasks || []).forEach(t => {
@@ -4021,6 +4228,52 @@
           if (s && !list.includes(s)) list.push(s);
         });
         return list;
+      }
+
+      function subjectChipSec(subj) {
+        return subjectBaseSec(subj) + (subj === selectedSubject ? subjectRunSec : 0);
+      }
+
+      function refreshSubjectLabels() {
+        if (timerMode !== 'subject') return;
+        const labelEl = document.getElementById('timerFocusLabel');
+        const subEl = document.getElementById('timerSub');
+        if (!labelEl || !subEl) return;
+        if (!selectedSubject) {
+          labelEl.textContent = '과목 타이머';
+          subEl.textContent = '오늘 할 일 과목을 추가해 주세요';
+          return;
+        }
+        labelEl.textContent = `${selectedSubject} 과목 타이머`;
+        if (timerInterval) {
+          subEl.textContent = `${selectedSubject} 집중 기록 중!`;
+          return;
+        }
+        const sec = subjectChipSec(selectedSubject);
+        subEl.textContent = sec > 0
+          ? `${selectedSubject} · 오늘 ${fmtMinutes(sec)} (이어서 재기)`
+          : `${selectedSubject} 공부 시간 재기`;
+      }
+
+      async function selectSubjectChip(subj) {
+        if (!subj) return;
+        const wasRunning = Boolean(timerInterval);
+        const prev = selectedSubject;
+        if (subj === prev) {
+          refreshSubjectLabels();
+          updateTimerUI();
+          return;
+        }
+        await flushSubjectTime();
+        selectedSubject = subj;
+        subjectRunSec = 0;
+        renderSubjectTimerChips();
+        refreshSubjectLabels();
+        updateTimerUI();
+        pushLiveTimerState(wasRunning);
+        if (wasRunning && prev) {
+          showToast(`${prev} ${fmtMinutes(subjectBaseSec(prev))} 저장 · ${subj} 이어서 재는 중`);
+        }
       }
 
       function renderSubjectTimerChips() {
@@ -4043,36 +4296,33 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'preset-chip' + (subj === selectedSubject ? ' active' : '');
-          btn.textContent = subj;
-          btn.addEventListener('click', () => {
-            if (timerInterval) {
-              clearInterval(timerInterval);
-              timerInterval = null;
-              commitFocusSeconds();
-              pushLiveTimerState(false);
-            }
-            selectedSubject = subj;
-            stopwatchSec = 0;
-            elapsedThisRun = 0;
-            document.getElementById('timerFocusLabel').textContent = `${subj} 과목 타이머`;
-            document.getElementById('timerSub').textContent = `${subj} 공부 시작해 볼까?`;
-            renderSubjectTimerChips();
-            updateTimerUI();
-          });
+          const name = document.createElement('span');
+          name.className = 'chip-name';
+          name.textContent = subj;
+          btn.appendChild(name);
+          const sec = subjectChipSec(subj);
+          if (sec > 0) {
+            const t = document.createElement('span');
+            t.className = 'chip-time';
+            t.textContent = fmtMinutes(sec);
+            btn.appendChild(t);
+          }
+          btn.addEventListener('click', () => { selectSubjectChip(subj); });
           row.appendChild(btn);
         });
-        if (timerMode === 'subject' && !timerInterval) {
-          document.getElementById('timerFocusLabel').textContent = `${selectedSubject} 과목 타이머`;
-        }
+        refreshSubjectLabels();
       }
 
       function switchTimerMode(mode) {
-        if (timerInterval) {
+        const wasRunning = Boolean(timerInterval);
+        if (wasRunning) {
           clearInterval(timerInterval);
           timerInterval = null;
-          commitFocusSeconds();
-          pushLiveTimerState(false);
         }
+        // 모드를 바꾸기 전에 지금까지 잰 시간은 먼저 저장한다
+        if (timerMode === 'subject') flushSubjectTime();
+        else commitFocusSeconds();
+        if (wasRunning) pushLiveTimerState(false);
         timerMode = mode;
         isBreakMode = false;
         elapsedThisRun = 0;
@@ -4084,11 +4334,9 @@
 
         if (mode === 'subject') {
           activeTaskId = null;
-          stopwatchSec = 0;
           renderTasks();
           renderSubjectTimerChips();
-          document.getElementById('timerFocusLabel').textContent = selectedSubject ? `${selectedSubject} 과목 타이머` : '과목 타이머';
-          document.getElementById('timerSub').textContent = selectedSubject ? `${selectedSubject} 공부 시간 재기` : '오늘 할 일 과목을 추가해 주세요';
+          refreshSubjectLabels();
         } else {
           document.getElementById('timerFocusLabel').textContent = '자유 집중 모드';
           document.getElementById('timerSub').textContent = '집중 시작해 볼까?';
@@ -4100,10 +4348,14 @@
       document.getElementById('modeSubjectBtn').addEventListener('click', () => switchTimerMode('subject'));
 
       function updateTimerUI() {
+        stopwatchSec = subjectSecNow();
         const displaySec = timerMode === 'subject' ? stopwatchSec : remainingSeconds;
-        const m = String(Math.floor(displaySec / 60)).padStart(2, '0');
-        const s = String(displaySec % 60).padStart(2, '0');
-        document.getElementById('timerDigits').textContent = `${m}:${s}`;
+        const digitsEl = document.getElementById('timerDigits');
+        const digitsText = fmtClock(displaySec);
+        if (digitsEl) {
+          if (digitsEl.textContent !== digitsText) digitsEl.textContent = digitsText;
+          digitsEl.classList.toggle('is-long', digitsText.length >= 6);
+        }
         let offset = 0;
         if (timerMode === 'subject') {
           const cycle = (stopwatchSec % 3600) / 3600;
@@ -4112,11 +4364,30 @@
           const ratio = totalSeconds > 0 ? remainingSeconds / totalSeconds : 0;
           offset = CIRC * (1 - ratio);
         }
-        document.getElementById('ringProgress').style.strokeDashoffset = offset.toFixed(2);
-        document.getElementById('timerStartBtn').textContent = timerInterval ? '일시정지' : '시작하기';
-        document.getElementById('timerStatusPill').textContent = timerInterval
-          ? (isBreakMode ? '쉬는 시간' : (timerMode === 'subject' ? '기록 중' : '집중 중'))
-          : (elapsedThisRun > 0 ? '일시정지' : '준비됨');
+        const ring = document.getElementById('ringProgress');
+        if (ring) ring.style.strokeDashoffset = offset.toFixed(2);
+
+        // 지금 재고 있는 과목 버튼의 시간도 같이 올라가게 한다
+        const chipTime = document.querySelector('#subjectRow .preset-chip.active .chip-time');
+        if (chipTime && timerMode === 'subject') {
+          chipTime.textContent = fmtMinutes(stopwatchSec);
+        }
+
+        const startBtn = document.getElementById('timerStartBtn');
+        if (startBtn) {
+          startBtn.textContent = timerInterval
+            ? '일시정지'
+            : (timerMode === 'subject' && stopwatchSec > 0 ? '이어서 시작' : '시작하기');
+        }
+        const pill = document.getElementById('timerStatusPill');
+        if (pill) {
+          pill.textContent = timerInterval
+            ? (isBreakMode ? '쉬는 시간' : (timerMode === 'subject' ? '기록 중' : '집중 중'))
+            : (timerMode === 'subject'
+              ? (stopwatchSec > 0 ? '오늘 누적' : '준비됨')
+              : (elapsedThisRun > 0 ? '일시정지' : '준비됨'));
+        }
+        renderStudyTotal();
       }
 
       function pushLiveTimerState(running) {
@@ -4126,11 +4397,14 @@
           ? {
               running: Boolean(running),
               is_stopwatch: true,
-              start_at_ms: running ? (Date.now() - stopwatchSec * 1000) : 0,
-              remaining_sec: stopwatchSec,
+              start_at_ms: running ? (Date.now() - subjectSecNow() * 1000) : 0,
+              remaining_sec: subjectSecNow(),
               total_sec: 0,
               label,
-              is_break: false
+              is_break: false,
+              subject: selectedSubject || '',
+              subject_sec: subjectBaseSec(selectedSubject),
+              run_sec: subjectRunSec
             }
           : {
               running: Boolean(running),
@@ -4152,6 +4426,13 @@
         const el = document.getElementById('adminLiveTimerText');
         if (!el || !isAdmin) return;
         const lt = state.live_timer || {};
+        const subjSec = Math.max(0, parseInt(lt.subject_sec, 10) || 0) + Math.max(0, parseInt(lt.run_sec, 10) || 0);
+        if (lt.subject && (lt.running || (lt.updated_at && Date.now() - lt.updated_at < 6 * 3600000))) {
+          el.textContent = lt.running
+            ? `재훈이 타이머 · ${lt.subject} 공부 중 · 오늘 ${fmtMinutes(subjSec)}`
+            : `재훈이 타이머 · ${lt.subject} 잠깐 멈춤 · 오늘 ${fmtMinutes(subjSec)}`;
+          return;
+        }
         if (lt.running && lt.is_stopwatch && lt.start_at_ms) {
           const sec = Math.max(0, Math.floor((Date.now() - lt.start_at_ms) / 1000));
           const m = String(Math.floor(sec / 60)).padStart(2, '0');
@@ -4199,9 +4480,10 @@
           document.getElementById('timerSub').textContent = `${selectedSubject} 집중 기록 중!`;
           pushLiveTimerState(true);
           timerInterval = setInterval(() => {
-            stopwatchSec++;
-            elapsedThisRun++;
+            subjectRunSec++;
             updateTimerUI();
+            // 20초마다 한 번씩 서버에 저장해 둔다 (창을 닫거나 전화가 와도 잃지 않게)
+            if (subjectRunSec % 20 === 0) flushSubjectTime();
           }, 1000);
           updateTimerUI();
           return;
@@ -4272,7 +4554,8 @@
       });
 
       function selectTaskAndStartTimer(task) {
-        commitFocusSeconds();
+        if (timerMode === 'subject') flushSubjectTime();
+        else commitFocusSeconds();
         if (timerMode !== 'pomodoro') switchTimerMode('pomodoro');
         activeTaskId = task.id;
         document.getElementById('timerFocusLabel').textContent = `${task.subject || '공부'} 집중 중`;
@@ -4283,6 +4566,8 @@
       }
 
       async function commitFocusSeconds() {
+        // 뽀모도로(자유 집중·할 일 집중) 시간만 여기로 모은다. 과목 타이머는 과목별로 따로 저장한다.
+        if (timerMode !== 'pomodoro') return;
         if (elapsedThisRun <= 0) return;
         const sec = elapsedThisRun;
         elapsedThisRun = 0;
@@ -4305,31 +4590,82 @@
         if (timerInterval) {
           clearInterval(timerInterval);
           timerInterval = null;
-          commitFocusSeconds();
+          if (timerMode === 'subject') flushSubjectTime();
+          else commitFocusSeconds();
           pushLiveTimerState(false);
-          document.getElementById('timerSub').textContent = '잠깐 쉬는 중';
+          if (timerMode === 'subject') refreshSubjectLabels();
+          else document.getElementById('timerSub').textContent = '잠깐 쉬는 중';
           updateTimerUI();
           return;
         }
         startTimer();
       });
 
-      document.getElementById('timerResetBtn').addEventListener('click', () => {
-        clearInterval(timerInterval);
-        timerInterval = null;
-        if (timerMode === 'subject') {
-          commitFocusSeconds();
-          stopwatchSec = 0;
-          elapsedThisRun = 0;
-          pushLiveTimerState(false);
-          document.getElementById('timerSub').textContent = '다시 측정해 볼까?';
-        } else {
+      document.getElementById('timerResetBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('timerResetBtn');
+        const disarm = () => {
+          resetArmed = false;
+          clearTimeout(resetArmTimer);
+          resetArmTimer = null;
+          btn.classList.remove('armed');
+          btn.textContent = '초기화';
+        };
+
+        if (timerMode !== 'subject') {
+          disarm();
+          clearInterval(timerInterval);
+          timerInterval = null;
           elapsedThisRun = 0;
           remainingSeconds = totalSeconds;
           pushLiveTimerState(false);
           document.getElementById('timerSub').textContent = '다시 시작해 볼까?';
+          updateTimerUI();
+          return;
         }
+
+        clearInterval(timerInterval);
+        timerInterval = null;
+        await flushSubjectTime();
+        pushLiveTimerState(false);
+
+        if (!selectedSubject) {
+          updateTimerUI();
+          return;
+        }
+        if (!resetArmed) {
+          // 두 번 눌러야 지워진다 (한 번 잘못 누르는 일이 없게)
+          resetArmed = true;
+          btn.textContent = '한 번 더!';
+          btn.classList.add('armed');
+          clearTimeout(resetArmTimer);
+          resetArmTimer = setTimeout(disarm, 4000);
+          showToast(`한 번 더 누르면 오늘 ${selectedSubject} 기록을 지워요.`);
+          updateTimerUI();
+          return;
+        }
+
+        const subj = selectedSubject;
+        disarm();
+        subjectRunSec = 0;
+        delete subjectTimes[subj];
+        delete subjectPendingSec[subj];
+        renderSubjectTimerChips();
+        refreshSubjectLabels();
         updateTimerUI();
+        showToast(`오늘 ${subj} 기록을 지웠어요.`);
+        try {
+          const res = await fetch('api/timer/subject_reset', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subject: subj })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.today_date && data.today_date !== subjectTimesDate) {
+              subjectTimesDate = data.today_date;
+            }
+          }
+        } catch (e) {}
       });
 
       let hasSyncedOnce = false;
@@ -4389,7 +4725,16 @@
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           syncState();
+          updateTimerUI();
+        } else if (timerMode === 'subject') {
+          // 화면을 닫거나 다른 앱으로 가기 전에 지금까지 잰 시간을 저장한다
+          flushSubjectTime(true);
         }
+      });
+
+      window.addEventListener('pagehide', () => {
+        if (timerMode === 'subject') flushSubjectTime(true);
+        else commitFocusSeconds();
       });
 
       setInterval(() => {

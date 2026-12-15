@@ -279,6 +279,17 @@ def init_db(conn):
         )
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS subject_study_times (
+                study_date TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                seconds INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (study_date, subject)
+            )
+            """
+        )
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS task_history (
                 record_date TEXT NOT NULL,
                 task_id TEXT NOT NULL,
@@ -469,6 +480,18 @@ def read_board(conn):
     t_key = today_kst()
     focus_sec = int(meta.get(f"focus_sec_{t_key}", "0") or "0")
 
+    # 과목별 오늘 공부 시간(초). 과목 타이머가 저장한 값이며, 뽀모도로·할 일 완료 기록(focus_sec)과 따로 쌓인다.
+    subject_times = {}
+    for r in conn.execute(
+        "SELECT subject, seconds FROM subject_study_times WHERE study_date = ? ORDER BY seconds DESC, subject ASC",
+        (t_key,),
+    ).fetchall():
+        subj_name = (r["subject"] or "").strip()
+        if not subj_name:
+            continue
+        subject_times[subj_name] = int(r["seconds"] or 0)
+    subject_total_sec = sum(subject_times.values())
+
     week = current_week_kst()
     week_dates = [d["date"] for d in week]
     awarded_rows = conn.execute(
@@ -585,6 +608,10 @@ def read_board(conn):
         "today_stamp_awarded": meta.get("today_stamp_awarded", "0") == "1",
         "focus_today_sec": focus_sec,
         "focus_date": t_key,
+        "subject_times": subject_times,
+        "subject_total_sec": subject_total_sec,
+        "study_total_sec": subject_total_sec + focus_sec,
+        "study_date": t_key,
     }
 
 
@@ -1624,6 +1651,82 @@ def api_focus():
         conn.close()
 
 
+SUBJECT_SECONDS_LIMIT = 12 * 60 * 60  # 하루 한 과목 기록 상한 (초)
+
+
+def add_subject_seconds(conn, date_key, subject, seconds):
+    """과목별 오늘 누적 시간을 더합니다. 행이 없으면 만들고, 있으면 더합니다."""
+    updated_at = now_kst().strftime("%Y-%m-%d %H:%M:%S")
+    cur = conn.execute(
+        "UPDATE subject_study_times SET seconds = seconds + ?, updated_at = ? WHERE study_date = ? AND subject = ?",
+        (seconds, updated_at, date_key, subject),
+    )
+    if not cur.rowcount:
+        conn.execute(
+            "INSERT INTO subject_study_times (study_date, subject, seconds, updated_at) VALUES (?, ?, ?, ?)",
+            (date_key, subject, seconds, updated_at),
+        )
+
+
+@app.post("/api/timer/subject_save")
+def api_timer_subject_save():
+    """과목 타이머가 잰 시간을 과목별로 더합니다.
+
+    다른 과목으로 넘어가거나·잠시 멈추거나·주기적으로 부를 때 이번에 잰 초만 보냅니다.
+    자정을 넘겨 도착한 기록만 '어제'로 남기고, 그 밖의 날짜는 오늘로 본다.
+    """
+    body = request.get_json(silent=True) or {}
+    subject = str(body.get("subject", "")).strip()[:20]
+    if not subject:
+        return jsonify(ok=False, error="과목을 먼저 골라 주세요."), 400
+    try:
+        seconds = int(body.get("seconds", 0) or 0)
+    except Exception:
+        return jsonify(ok=False, error="기록할 시간이 올바르지 않아요."), 400
+    if seconds < 0 or seconds > SUBJECT_SECONDS_LIMIT:
+        return jsonify(ok=False, error="기록할 시간이 올바르지 않아요."), 400
+
+    t_key = today_kst()
+    date_key = str(body.get("date", "")).strip()[:10]
+    if date_key != yesterday_kst():
+        date_key = t_key
+
+    conn = get_db()
+    try:
+        init_db(conn)
+        if seconds > 0:
+            add_subject_seconds(conn, date_key, subject, seconds)
+            conn.commit()
+        data = read_board(conn)
+        data["saved_subject"] = subject
+        data["saved_seconds"] = seconds
+        return jsonify(data)
+    finally:
+        conn.close()
+
+
+@app.post("/api/timer/subject_reset")
+def api_timer_subject_reset():
+    """오늘 그 과목의 누적 시간을 0으로 되돌립니다(재훈이가 초기화를 두 번 눌렀을 때)."""
+    body = request.get_json(silent=True) or {}
+    subject = str(body.get("subject", "")).strip()[:20]
+    if not subject:
+        return jsonify(ok=False, error="과목을 먼저 골라 주세요."), 400
+    conn = get_db()
+    try:
+        init_db(conn)
+        conn.execute(
+            "DELETE FROM subject_study_times WHERE study_date = ? AND subject = ?",
+            (today_kst(), subject),
+        )
+        conn.commit()
+        data = read_board(conn)
+        data["reset_subject"] = subject
+        return jsonify(data)
+    finally:
+        conn.close()
+
+
 @app.post("/api/shop/items")
 def api_shop_add_item():
     err = require_admin()
@@ -1866,7 +1969,7 @@ def api_admin_backup():
     try:
         init_db(conn)
         backup = {
-            "version": 2,
+            "version": 3,
             "exported_at": now_kst().strftime("%Y-%m-%d %H:%M:%S"),
             "tasks": [dict(r) for r in conn.execute("SELECT * FROM tasks ORDER BY sort_order ASC, id ASC").fetchall()],
             "stamps": [dict(r) for r in conn.execute("SELECT * FROM stamps ORDER BY slot ASC").fetchall()],
@@ -1876,6 +1979,7 @@ def api_admin_backup():
             "shop_redemptions": [dict(r) for r in conn.execute("SELECT * FROM shop_redemptions ORDER BY requested_at DESC, id DESC").fetchall()],
             "routine_tasks": [dict(r) for r in conn.execute("SELECT * FROM routine_tasks ORDER BY sort_order ASC, id ASC").fetchall()],
             "task_history": [dict(r) for r in conn.execute("SELECT * FROM task_history ORDER BY record_date DESC, completed_at DESC").fetchall()],
+            "subject_study_times": [dict(r) for r in conn.execute("SELECT * FROM subject_study_times ORDER BY study_date DESC, subject ASC").fetchall()],
             "coupons": [dict(r) for r in conn.execute("SELECT * FROM coupons ORDER BY acquired_at DESC, id DESC").fetchall()],
             "help_questions": [dict(r) for r in conn.execute("SELECT * FROM help_questions ORDER BY created_at DESC, id DESC").fetchall()],
         }
@@ -1898,7 +2002,7 @@ def api_admin_restore():
     conn = get_db()
     try:
         init_db(conn)
-        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history", "coupons", "help_questions"):
+        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history", "coupons", "help_questions", "subject_study_times"):
             conn.execute(f"DELETE FROM {tbl}")
 
         for r in backup.get("tasks", []):
@@ -2007,6 +2111,17 @@ def api_admin_restore():
                 ),
             )
 
+        for r in backup.get("subject_study_times", []):
+            conn.execute(
+                "INSERT INTO subject_study_times (study_date, subject, seconds, updated_at) VALUES (?, ?, ?, ?)",
+                (
+                    str(r.get("study_date", "")),
+                    str(r.get("subject", "")),
+                    int(r.get("seconds", 0) or 0),
+                    str(r.get("updated_at", "")),
+                ),
+            )
+
         _last_checked_date = None
         conn.commit()
         return jsonify(read_board(conn))
@@ -2029,6 +2144,9 @@ def api_timer_sync():
         "label": str(body.get("label", "자유 집중 모드")).strip()[:40],
         "is_break": bool(body.get("is_break", False)),
         "is_stopwatch": bool(body.get("is_stopwatch", False)),
+        "subject": str(body.get("subject", "")).strip()[:20],
+        "subject_sec": max(0, int(body.get("subject_sec", 0) or 0)),
+        "run_sec": max(0, int(body.get("run_sec", 0) or 0)),
         "updated_at": int(time.time() * 1000),
     }
     conn = get_db()
