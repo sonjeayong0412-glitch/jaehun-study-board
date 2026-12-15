@@ -910,7 +910,9 @@
           <option value="독서">독서</option>
           <option value="숙제">숙제</option>
           <option value="기타">기타</option>
+          <option value="__custom__">+ 직접 입력...</option>
         </select>
+        <input id="newTaskCustomSubj" class="input hidden" style="width: 110px;" type="text" maxlength="20" placeholder="과목명" />
         <input id="newTaskTitle" class="input input-grow" type="text" maxlength="60" placeholder="할 일 내용 (예: 수학 익힘책 2쪽)" />
         <select id="newTaskMin" class="select">
           <option value="5">5분</option>
@@ -1066,7 +1068,9 @@
           <option value="독서">독서</option>
           <option value="숙제">숙제</option>
           <option value="기타">기타</option>
+          <option value="__custom__">+ 직접 입력...</option>
         </select>
+        <input id="editTaskCustomSubj" class="input hidden" style="width: 110px;" type="text" maxlength="20" placeholder="과목명" />
         <select id="editTaskMin" class="select">
           <option value="5">5분</option>
           <option value="10">10분</option>
@@ -1567,9 +1571,63 @@
         }
       });
 
+      function syncSubjectOptions() {
+        const base = ['수학', '국어', '영어', '독서', '숙제', '기타'];
+        const extra = [];
+        (state.tasks || []).forEach(t => {
+          const s = (t.subject || '').trim();
+          if (s && !base.includes(s) && !extra.includes(s)) extra.push(s);
+        });
+        const all = base.concat(extra);
+        ['newTaskSubj', 'editTaskSubj'].forEach(selId => {
+          const sel = document.getElementById(selId);
+          const prev = sel.value;
+          sel.textContent = '';
+          all.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s;
+            opt.textContent = s;
+            sel.appendChild(opt);
+          });
+          const customOpt = document.createElement('option');
+          customOpt.value = '__custom__';
+          customOpt.textContent = '+ 직접 입력...';
+          sel.appendChild(customOpt);
+          if (prev && (all.includes(prev) || prev === '__custom__')) {
+            sel.value = prev;
+          }
+        });
+      }
+
+      document.getElementById('newTaskSubj').addEventListener('change', (e) => {
+        const customEl = document.getElementById('newTaskCustomSubj');
+        const show = e.target.value === '__custom__';
+        customEl.classList.toggle('hidden', !show);
+        if (show) customEl.focus();
+      });
+
+      document.getElementById('editTaskSubj').addEventListener('change', (e) => {
+        const customEl = document.getElementById('editTaskCustomSubj');
+        const show = e.target.value === '__custom__';
+        customEl.classList.toggle('hidden', !show);
+        if (show) customEl.focus();
+      });
+
       function openEditTaskModal(task) {
         editingTaskId = task.id;
-        document.getElementById('editTaskSubj').value = task.subject || '기타';
+        syncSubjectOptions();
+        const subj = task.subject || '기타';
+        const sel = document.getElementById('editTaskSubj');
+        const customEl = document.getElementById('editTaskCustomSubj');
+        if (Array.from(sel.options).some(o => o.value === subj)) {
+          sel.value = subj;
+          customEl.classList.add('hidden');
+          customEl.value = '';
+        } else {
+          sel.value = '__custom__';
+          customEl.classList.remove('hidden');
+          customEl.value = subj;
+        }
         document.getElementById('editTaskMin').value = String(task.minutes || 20);
         document.getElementById('editTaskTitle').value = task.title || '';
         document.getElementById('editTaskQuestion').value = task.question || '';
@@ -1583,7 +1641,10 @@
 
       document.getElementById('editTaskSaveBtn').addEventListener('click', async () => {
         if (!editingTaskId) return;
-        const subject = document.getElementById('editTaskSubj').value;
+        const selVal = document.getElementById('editTaskSubj').value;
+        const subject = selVal === '__custom__'
+          ? (document.getElementById('editTaskCustomSubj').value.trim() || '기타')
+          : selVal;
         const minutes = parseInt(document.getElementById('editTaskMin').value, 10) || 20;
         const title = document.getElementById('editTaskTitle').value.trim();
         const question = document.getElementById('editTaskQuestion').value.trim();
@@ -1636,6 +1697,7 @@
 
       function renderAll() {
         renderAdminUI();
+        syncSubjectOptions();
         renderHeaderAndCheer();
         renderTasks();
         renderStamps();
@@ -1672,7 +1734,16 @@
       });
 
       document.getElementById('addTaskBtn').addEventListener('click', async () => {
-        const subj = document.getElementById('newTaskSubj').value;
+        const selEl = document.getElementById('newTaskSubj');
+        const customSubjEl = document.getElementById('newTaskCustomSubj');
+        const subj = selEl.value === '__custom__'
+          ? (customSubjEl.value.trim() || '기타')
+          : selEl.value;
+        if (selEl.value === '__custom__' && !customSubjEl.value.trim()) {
+          showToast('과목명을 입력해 주세요!');
+          customSubjEl.focus();
+          return;
+        }
         const titleInput = document.getElementById('newTaskTitle');
         const qInput = document.getElementById('newTaskQuestion');
         const title = titleInput.value.trim();
@@ -1687,6 +1758,11 @@
           await apiCall('api/tasks', 'POST', { subject: subj, title, minutes, question });
           titleInput.value = '';
           qInput.value = '';
+          if (selEl.value === '__custom__') {
+            customSubjEl.value = '';
+            customSubjEl.classList.add('hidden');
+            selEl.value = subj;
+          }
           showToast('할 일을 추가했어요!');
         } catch (err) { showToast(err.message); }
       });
