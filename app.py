@@ -6,6 +6,13 @@ import urllib.request
 from datetime import datetime, timezone, timedelta
 from flask import Flask, jsonify, request, send_from_directory
 
+try:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+except ImportError:
+    psycopg2 = None
+    RealDictCursor = None
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__)
 
@@ -13,6 +20,7 @@ KST = timezone(timedelta(hours=9))
 DATA_DIR = os.environ.get("DATA_DIR", BASE_DIR)
 os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "study.db")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 ADMIN_PIN = os.environ.get("ADMIN_PIN", "1234")
 
 
@@ -33,11 +41,43 @@ def short_date_kst():
     return f"{now.month}/{now.day}"
 
 
+class DBConn:
+    def __init__(self):
+        if DATABASE_URL and psycopg2 is not None:
+            self.is_pg = True
+            self.conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+        else:
+            self.is_pg = False
+            self.conn = sqlite3.connect(DB_PATH, timeout=10)
+            self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA journal_mode=WAL")
+
+    def execute(self, sql, params=()):
+        if self.is_pg:
+            cur = self.conn.cursor()
+            cur.execute(sql.replace("?", "%s"), params)
+            return cur
+        return self.conn.execute(sql, params)
+
+    def executemany(self, sql, seq_of_params):
+        if self.is_pg:
+            cur = self.conn.cursor()
+            cur.executemany(sql.replace("?", "%s"), seq_of_params)
+            return cur
+        return self.conn.executemany(sql, seq_of_params)
+
+    def commit(self):
+        self.conn.commit()
+
+    def rollback(self):
+        self.conn.rollback()
+
+    def close(self):
+        self.conn.close()
+
+
 def get_db():
-    conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+    return DBConn()
 
 
 def set_meta(conn, key, value):
@@ -48,7 +88,7 @@ def set_meta(conn, key, value):
 
 
 def init_db(conn):
-    conn.executescript(
+    conn.execute(
         """
         CREATE TABLE IF NOT EXISTS tasks (
             id TEXT PRIMARY KEY,
@@ -60,26 +100,46 @@ def init_db(conn):
             question TEXT NOT NULL DEFAULT '',
             focus_added_sec INTEGER NOT NULL DEFAULT 0,
             sort_order INTEGER NOT NULL DEFAULT 0
-        );
+        )
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS stamps (
             slot INTEGER PRIMARY KEY,
             stamped_date TEXT NOT NULL
-        );
+        )
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS meta (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
-        );
+        )
         """
     )
-    for alter_sql in (
-        "ALTER TABLE tasks ADD COLUMN memo TEXT NOT NULL DEFAULT ''",
-        "ALTER TABLE tasks ADD COLUMN question TEXT NOT NULL DEFAULT ''",
-        "ALTER TABLE tasks ADD COLUMN focus_added_sec INTEGER NOT NULL DEFAULT 0",
-    ):
-        try:
-            conn.execute(alter_sql)
-        except sqlite3.OperationalError:
-            pass
+    conn.commit()
+
+    if conn.is_pg:
+        for col_sql in (
+            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS memo TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS question TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0",
+        ):
+            conn.execute(col_sql)
+        conn.commit()
+    else:
+        for col_sql in (
+            "ALTER TABLE tasks ADD COLUMN memo TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE tasks ADD COLUMN question TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE tasks ADD COLUMN focus_added_sec INTEGER NOT NULL DEFAULT 0",
+        ):
+            try:
+                conn.execute(col_sql)
+                conn.commit()
+            except sqlite3.OperationalError:
+                pass
 
     t_key = today_kst()
     y_key = yesterday_kst()
@@ -91,7 +151,7 @@ def init_db(conn):
             ("3", "독서", "책 20분 읽기", 20, 0, "", "오늘 읽은 내용 중 가장 기억에 남는 장면은?", 0, 3),
         ]
         conn.executemany(
-            "INSERT OR IGNORE INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
             starter_tasks,
         )
         set_meta(conn, "cheer_msg", "재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍")
@@ -121,7 +181,7 @@ def init_db(conn):
 
 
 def add_one_stamp(conn):
-    existing = {r["slot"] for r in conn.execute("SELECT slot FROM stamps")}
+    existing = {r["slot"] for r in conn.execute("SELECT slot FROM stamps").fetchall()}
     target = next((i for i in range(1, 51) if i not in existing), None)
     if target is None:
         return {"stamped_slot": None, "board_completed": None}
@@ -156,13 +216,13 @@ def read_board(conn):
         }
         for r in conn.execute(
             "SELECT id, subject, title, minutes, done, memo, question, sort_order FROM tasks ORDER BY sort_order ASC, id ASC"
-        )
+        ).fetchall()
     ]
     stamps = {}
-    for r in conn.execute("SELECT slot, stamped_date FROM stamps ORDER BY slot ASC"):
+    for r in conn.execute("SELECT slot, stamped_date FROM stamps ORDER BY slot ASC").fetchall():
         stamps[str(r["slot"])] = {"date": r["stamped_date"]}
 
-    meta = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta")}
+    meta = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta").fetchall()}
     t_key = today_kst()
     focus_sec = int(meta.get(f"focus_sec_{t_key}", "0") or "0")
 
@@ -250,7 +310,8 @@ def api_admin_get_settings():
     conn = get_db()
     try:
         init_db(conn)
-        meta = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta WHERE key IN ('discord_webhook', 'brother_phone')")}
+        rows = conn.execute("SELECT key, value FROM meta WHERE key IN ('discord_webhook', 'brother_phone')").fetchall()
+        meta = {r["key"]: r["value"] for r in rows}
         return jsonify(
             ok=True,
             discord_webhook=meta.get("discord_webhook", ""),
@@ -324,7 +385,8 @@ def api_add_task():
     conn = get_db()
     try:
         init_db(conn)
-        max_order = conn.execute("SELECT COALESCE(MAX(sort_order), 0) FROM tasks").fetchone()[0]
+        max_row = conn.execute("SELECT COALESCE(MAX(sort_order), 0) AS m FROM tasks").fetchone()
+        max_order = int(max_row["m"] if max_row else 0)
         conn.execute(
             "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order) VALUES (?, ?, ?, ?, 0, '', ?, 0, ?)",
             (task_id, subject, title, minutes, question, max_order + 1),
@@ -589,7 +651,8 @@ def api_stamps_adjust():
     conn = get_db()
     try:
         init_db(conn)
-        current_count = conn.execute("SELECT COUNT(*) FROM stamps").fetchone()[0]
+        cnt_row = conn.execute("SELECT COUNT(*) AS c FROM stamps").fetchone()
+        current_count = int(cnt_row["c"] if cnt_row else 0)
         if "count" in body:
             target_count = max(0, min(50, int(body["count"])))
         else:
