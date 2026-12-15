@@ -234,7 +234,8 @@
     .app-shell {
       max-width: 1060px;
       margin: 0 auto;
-      padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
+      /* 아래쪽 여백은 하단 독 높이 + 안전영역만큼 비워 둔다 */
+      padding: calc(16px + env(safe-area-inset-top)) 16px calc(108px + env(safe-area-inset-bottom));
     }
 
     .top-bar {
@@ -381,23 +382,59 @@
       flex-shrink: 0;
     }
 
+    /* 화면 폭에 따른 배치
+       - 휴대폰(< 768px): 한 줄 (할 일 -> 타이머 -> 도장판 -> 상점)
+       - 태블릿(>= 768px): 두 칸 (왼쪽 타이머+할 일 / 오른쪽 도장판+상점) */
     .main-grid {
       display: grid;
       grid-template-columns: 1fr;
       gap: 16px;
+      align-items: start;
     }
 
-    @media (min-width: 820px) {
-      .main-grid {
-        grid-template-columns: 1.05fr 0.95fr;
-        align-items: start;
-      }
-    }
-
-    .right-col {
+    .main-grid > .col {
       display: flex;
       flex-direction: column;
       gap: 16px;
+      min-width: 0;
+    }
+
+    /* 휴대폰: 지금까지처럼 오늘 할 일이 맨 위에 오게 (DOM은 타이머가 먼저) */
+    @media (max-width: 767.98px) {
+      .col-primary > .card-tasks {
+        order: -1;
+      }
+    }
+
+    @media (min-width: 768px) {
+      .main-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 18px;
+      }
+
+      .main-grid > .col {
+        gap: 18px;
+      }
+
+      .weekly-cal-grid {
+        gap: 7px;
+      }
+    }
+
+    /* 넓은 화면에서는 내용이 지나치게 퍼지지 않게 폭을 잡아 준다 */
+    @media (min-width: 1024px) {
+      .app-shell {
+        max-width: 1100px;
+      }
+    }
+
+    /* 하단 독으로 이동할 때 카드 위쪽에 숨 쉴 틈 */
+    .card-timer,
+    .card-tasks,
+    .card-board,
+    .card-shop,
+    #adminPanelCard {
+      scroll-margin-top: 14px;
     }
 
     .card {
@@ -915,6 +952,22 @@
       }
     }
 
+    /* 두 칸으로 나뉘는 태블릿 폭에서는 도장판이 반 칸이 되므로
+       10칸이면 도장이 너무 작아진다 -> 5칸으로 크게 (넓은 화면에서는 다시 10칸) */
+    @media (min-width: 768px) and (max-width: 1023.98px) {
+      .stamp-grid {
+        grid-template-columns: repeat(5, 1fr);
+        gap: 8px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .stamp-grid {
+        grid-template-columns: repeat(10, 1fr);
+        gap: 6px;
+      }
+    }
+
     .stamp-slot {
       aspect-ratio: 1;
       border-radius: 12px;
@@ -1016,7 +1069,8 @@
     .toast {
       position: fixed;
       left: 50%;
-      bottom: calc(20px + env(safe-area-inset-bottom));
+      /* 하단 독 위로 띄워서 겹치지 않게 */
+      bottom: calc(88px + env(safe-area-inset-bottom));
       transform: translateX(-50%) translateY(20px);
       background: var(--ink);
       color: var(--bg);
@@ -1088,6 +1142,129 @@
       font-weight: 700;
       cursor: pointer;
       flex-shrink: 0;
+    }
+
+    /* ── 하단 독 (휴대폰·태블릿 공통, 화면 하단 고정) ── */
+    .bottom-dock {
+      --dock-grain: rgba(31, 35, 40, 0.055);
+      position: fixed;
+      left: 50%;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      width: min(calc(100% - 20px), 520px);
+      display: flex;
+      align-items: stretch;
+      gap: 3px;
+      padding: 7px 7px 6px;
+      border-radius: 22px;
+      border: 2px solid var(--border);
+      background-color: var(--surface);
+      background-image: radial-gradient(var(--dock-grain) 1px, transparent 1px);
+      background-size: 7px 7px;
+      box-shadow: 0 10px 26px rgba(31, 35, 40, 0.16), 0 3px 0 rgba(31, 35, 40, 0.05);
+      z-index: 70;
+      transition: transform 0.22s ease, opacity 0.18s ease;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .bottom-dock {
+        --dock-grain: rgba(255, 255, 255, 0.06);
+      }
+    }
+
+    :root[data-theme="dark"] .bottom-dock {
+      --dock-grain: rgba(255, 255, 255, 0.06);
+    }
+
+    .dock-btn {
+      --tint: var(--ink-muted);
+      --tint-soft: var(--surface-soft);
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 6px 2px 5px;
+      border: 1.5px solid transparent;
+      border-radius: 16px;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      cursor: pointer;
+      -webkit-user-select: none;
+      user-select: none;
+      transition: transform 0.08s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .dock-emoji {
+      font-size: 19px;
+      line-height: 1.05;
+      filter: grayscale(0.4) opacity(0.8);
+      transition: filter 0.16s ease, transform 0.16s ease;
+    }
+
+    .dock-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .dock-btn.active {
+      background: var(--tint-soft);
+      border-color: var(--tint);
+      color: var(--tint);
+      box-shadow: inset 0 -3px 0 rgba(31, 35, 40, 0.06);
+    }
+
+    .dock-btn.active .dock-emoji {
+      filter: none;
+      transform: translateY(-1px);
+    }
+
+    .dock-btn:active {
+      transform: translateY(2px);
+    }
+
+    .dock-btn[data-target="secTimer"] { --tint: var(--blue); --tint-soft: var(--blue-soft); }
+    .dock-btn[data-target="secTasks"] { --tint: var(--mint); --tint-soft: var(--mint-soft); }
+    .dock-btn[data-target="secBoard"] { --tint: var(--amber); --tint-soft: var(--amber-soft); }
+    .dock-btn[data-target="secShop"] { --tint: var(--purple); --tint-soft: var(--purple-soft); }
+    .dock-btn[data-target="adminPanelCard"] { --tint: var(--coral); --tint-soft: var(--coral-soft); }
+
+    /* 키보드가 올라오거나 창(모달)이 뜨면 독을 잠시 내려 놓는다 */
+    body.dock-hidden .bottom-dock {
+      transform: translate(-50%, 130%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* 독으로 이동했을 때 어느 카드로 왔는지 살짝 반짝 */
+    @keyframes dockFlash {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55), var(--shadow); }
+      100% { box-shadow: 0 0 0 14px rgba(245, 158, 11, 0), var(--shadow); }
+    }
+
+    .card.dock-flash {
+      animation: dockFlash 0.75s ease-out 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bottom-dock,
+      .dock-btn,
+      .dock-emoji {
+        transition: none;
+      }
+
+      .card.dock-flash {
+        animation: none;
+      }
     }
   </style>
 </head>
@@ -1274,21 +1451,9 @@
     </section>
 
     <main class="main-grid">
-      <!-- Left: Today's Tasks -->
-      <section class="card" aria-label="오늘 할 일">
-        <div class="card-head">
-          <h2 class="card-title">📝 오늘 할 일</h2>
-          <span id="taskCountPill" class="pill-stat">0 / 0 완료</span>
-        </div>
-        <div class="progress-track">
-          <div id="taskProgressFill" class="progress-fill"></div>
-        </div>
-        <div id="taskList" class="task-list"></div>
-      </section>
-
-      <!-- Right: Timer + 50 Stamp Board -->
-      <div class="right-col">
-        <section class="card" aria-label="공부 타이머">
+      <!-- 왼쪽 칸: 공부 타이머 + 오늘 할 일 (휴대폰에서는 CSS order로 할 일이 먼저) -->
+      <div class="col col-primary">
+        <section id="secTimer" class="card card-timer" aria-label="공부 타이머">
           <div class="card-head">
             <h2 class="card-title">⏱️ 공부 타이머</h2>
             <span id="timerStatusPill" class="pill-stat">준비됨</span>
@@ -1326,7 +1491,21 @@
           </div>
         </section>
 
-        <section class="card" aria-label="칭찬 도장판">
+        <section id="secTasks" class="card card-tasks" aria-label="오늘 할 일">
+          <div class="card-head">
+            <h2 class="card-title">📝 오늘 할 일</h2>
+            <span id="taskCountPill" class="pill-stat">0 / 0 완료</span>
+          </div>
+          <div class="progress-track">
+            <div id="taskProgressFill" class="progress-fill"></div>
+          </div>
+          <div id="taskList" class="task-list"></div>
+        </section>
+      </div>
+
+      <!-- 오른쪽 칸: 칭찬 도장판 + 도장 교환 상점 -->
+      <div class="col col-side">
+        <section id="secBoard" class="card card-board" aria-label="칭찬 도장판">
           <div class="card-head">
             <h2 class="card-title">🌟 칭찬 도장판</h2>
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -1362,7 +1541,7 @@
           </div>
         </section>
 
-        <section class="card" aria-label="도장 교환 상점">
+        <section id="secShop" class="card card-shop" aria-label="도장 교환 상점">
           <div class="card-head">
             <h2 class="card-title">🎁 도장 교환 상점</h2>
             <span id="shopStampPill" class="pill-stat">보유 0개</span>
@@ -1559,6 +1738,25 @@
       <button id="milestoneOkBtn" class="primary-btn" style="width: 100%;" type="button">최고야! 계속하자 🚀</button>
     </div>
   </div>
+
+  <!-- 하단 독: 주요 구역으로 바로 이동 (휴대폰·태블릿 공통) -->
+  <nav id="bottomDock" class="bottom-dock" aria-label="빠른 이동">
+    <button class="dock-btn active" type="button" data-target="secTimer" aria-label="공부 타이머로 이동" aria-current="true">
+      <span class="dock-emoji" aria-hidden="true">⏱️</span><span class="dock-label">타이머</span>
+    </button>
+    <button class="dock-btn" type="button" data-target="secTasks" aria-label="오늘 할 일로 이동">
+      <span class="dock-emoji" aria-hidden="true">📝</span><span class="dock-label">할 일</span>
+    </button>
+    <button class="dock-btn" type="button" data-target="secBoard" aria-label="칭찬 도장판으로 이동">
+      <span class="dock-emoji" aria-hidden="true">🌟</span><span class="dock-label">도장판</span>
+    </button>
+    <button class="dock-btn" type="button" data-target="secShop" aria-label="도장 교환 상점으로 이동">
+      <span class="dock-emoji" aria-hidden="true">🎁</span><span class="dock-label">상점</span>
+    </button>
+    <button id="dockAdminBtn" class="dock-btn hidden" type="button" data-target="adminPanelCard" aria-label="형 전용 관리자 모드로 이동">
+      <span class="dock-emoji" aria-hidden="true">🛠️</span><span class="dock-label">관리</span>
+    </button>
+  </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -3588,6 +3786,144 @@
       renderAll();
       updateTimerUI();
       syncState();
+    })();
+  </script>
+
+  <!-- 하단 독 동작: 부드러운 이동 + 지금 보고 있는 구역 표시 -->
+  <script>
+    (function () {
+      const dock = document.getElementById('bottomDock');
+      if (!dock) return;
+
+      const buttons = Array.from(dock.querySelectorAll('.dock-btn'));
+      const adminBtn = document.getElementById('dockAdminBtn');
+      const adminCard = document.getElementById('adminPanelCard');
+      const baseIds = ['secTimer', 'secTasks', 'secBoard', 'secShop'];
+
+      function adminVisible() {
+        return Boolean(adminBtn && adminCard && !adminBtn.classList.contains('hidden') && !adminCard.classList.contains('hidden'));
+      }
+
+      function targets() {
+        const list = [];
+        if (adminVisible()) list.push(adminCard);
+        baseIds.forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) list.push(el);
+        });
+        return list;
+      }
+
+      let activeId = null;
+      function setActive(id) {
+        if (id === activeId) return;
+        activeId = id;
+        buttons.forEach((btn) => {
+          const on = btn.dataset.target === id;
+          btn.classList.toggle('active', on);
+          if (on) btn.setAttribute('aria-current', 'true');
+          else btn.removeAttribute('aria-current');
+        });
+      }
+
+      // 화면 위쪽 1/3 지점을 지나고 있는 카드를 "지금 구역"으로 본다
+      function updateActive() {
+        const list = targets();
+        if (!list.length) return;
+        const probe = window.innerHeight * 0.32;
+        let best = null;
+        let bestDist = Infinity;
+        for (const el of list) {
+          const r = el.getBoundingClientRect();
+          if (r.top <= probe && r.bottom > probe) {
+            setActive(el.id);
+            return;
+          }
+          const dist = Math.min(Math.abs(r.top - probe), Math.abs(r.bottom - probe));
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = el.id;
+          }
+        }
+        setActive(best);
+      }
+
+      let rafId = null;
+      function scheduleUpdate() {
+        if (rafId) return;
+        rafId = requestAnimationFrame(function () {
+          rafId = null;
+          updateActive();
+        });
+      }
+
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const el = document.getElementById(btn.dataset.target);
+          if (!el) return;
+          try {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } catch (e) {
+            el.scrollIntoView();
+          }
+          setActive(el.id);
+          el.classList.remove('dock-flash');
+          void el.offsetWidth;
+          el.classList.add('dock-flash');
+          setTimeout(() => el.classList.remove('dock-flash'), 900);
+        });
+      });
+
+      // 관리자 모드일 때만 독에 🛠️ 관리 버튼을 보여 준다
+      if (adminBtn && adminCard) {
+        const syncAdminBtn = () => {
+          const on = !adminCard.classList.contains('hidden');
+          adminBtn.classList.toggle('hidden', !on);
+          if (!on && activeId === adminCard.id) setActive('secTimer');
+        };
+        new MutationObserver(syncAdminBtn).observe(adminCard, { attributes: true, attributeFilter: ['class'] });
+        syncAdminBtn();
+      }
+
+      // 창(모달)이 떠 있거나 글자를 입력하는 동안은 독을 잠시 숨긴다
+      const modals = Array.from(document.querySelectorAll('.modal-backdrop'));
+      let typing = false;
+      function syncDockVisibility() {
+        const modalOpen = modals.some((m) => !m.classList.contains('hidden'));
+        document.body.classList.toggle('dock-hidden', modalOpen || typing);
+      }
+      const modalObserver = new MutationObserver(syncDockVisibility);
+      modals.forEach((m) => modalObserver.observe(m, { attributes: true, attributeFilter: ['class'] }));
+
+      document.addEventListener('focusin', (e) => {
+        if (e.target && e.target.matches && e.target.matches('input, textarea, select')) {
+          typing = true;
+          syncDockVisibility();
+        }
+      });
+      document.addEventListener('focusout', () => {
+        setTimeout(() => {
+          const a = document.activeElement;
+          typing = Boolean(a && a.matches && a.matches('input, textarea, select'));
+          syncDockVisibility();
+        }, 60);
+      });
+      // iOS에서 키보드를 닫았는데 포커스가 남아 있는 경우를 위한 안전장치
+      document.addEventListener('pointerdown', (e) => {
+        if (!typing) return;
+        const t = e.target;
+        const insideField = t && t.closest && t.closest('input, textarea, select');
+        if (!insideField) {
+          typing = false;
+          syncDockVisibility();
+        }
+      }, true);
+
+      window.addEventListener('scroll', scheduleUpdate, { passive: true });
+      window.addEventListener('resize', scheduleUpdate);
+      window.addEventListener('orientationchange', scheduleUpdate);
+      syncDockVisibility();
+      updateActive();
     })();
   </script>
 </body>
