@@ -538,6 +538,11 @@ def home():
     return send_from_directory(BASE_DIR, "index.html")
 
 
+@app.get("/icon.png")
+def app_icon():
+    return send_from_directory(BASE_DIR, "icon.png")
+
+
 @app.get("/ping")
 def ping():
     return "pong", 200, {"Content-Type": "text/plain; charset=utf-8"}
