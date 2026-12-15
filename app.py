@@ -42,6 +42,24 @@ def short_date_kst():
     return f"{now.month}/{now.day}"
 
 
+def time_hm_kst():
+    return now_kst().strftime("%H:%M")
+
+
+def current_week_kst():
+    today = now_kst().date()
+    monday = today - timedelta(days=today.weekday())
+    labels = ["월", "화", "수", "목", "금", "토", "일"]
+    return [
+        {
+            "date": (monday + timedelta(days=i)).strftime("%Y-%m-%d"),
+            "label": labels[i],
+            "is_today": (monday + timedelta(days=i)) == today,
+        }
+        for i in range(7)
+    ]
+
+
 _pg_lock = threading.Lock()
 _pg_conn = None
 _db_initialized = False
@@ -149,6 +167,63 @@ def init_db(conn):
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS daily_awards (
+                award_date TEXT PRIMARY KEY
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS shop_items (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                cost INTEGER NOT NULL DEFAULT 5,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS shop_redemptions (
+                id TEXT PRIMARY KEY,
+                item_id TEXT NOT NULL,
+                item_title TEXT NOT NULL,
+                cost INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                requested_at TEXT NOT NULL,
+                resolved_at TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS routine_tasks (
+                id TEXT PRIMARY KEY,
+                subject TEXT NOT NULL,
+                title TEXT NOT NULL,
+                minutes INTEGER NOT NULL DEFAULT 20,
+                question TEXT NOT NULL DEFAULT '',
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS task_history (
+                record_date TEXT NOT NULL,
+                task_id TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                title TEXT NOT NULL,
+                minutes INTEGER NOT NULL DEFAULT 20,
+                memo TEXT NOT NULL DEFAULT '',
+                question TEXT NOT NULL DEFAULT '',
+                completed_at TEXT NOT NULL,
+                PRIMARY KEY (record_date, task_id)
+            )
+            """
+        )
         conn.commit()
 
         if conn.is_pg:
@@ -208,6 +283,18 @@ def init_db(conn):
             set_meta(conn, "today_stamp_awarded", "0")
             set_meta(conn, "last_active_date", t_key)
             conn.commit()
+
+    shop_seeded = conn.execute("SELECT value FROM meta WHERE key = 'shop_seeded_v1'").fetchone()
+    if shop_seeded is None:
+        conn.executemany(
+            "INSERT INTO shop_items (id, title, cost, sort_order) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+            [
+                ("s1", "유튜브 20분 추가권", 5, 1),
+                ("s2", "편의점 간식권", 10, 2),
+            ],
+        )
+        set_meta(conn, "shop_seeded_v1", "1")
+        conn.commit()
     _last_checked_date = t_key
 
 
@@ -257,9 +344,47 @@ def read_board(conn):
     t_key = today_kst()
     focus_sec = int(meta.get(f"focus_sec_{t_key}", "0") or "0")
 
+    week = current_week_kst()
+    week_dates = [d["date"] for d in week]
+    awarded_rows = conn.execute(
+        "SELECT award_date FROM daily_awards WHERE award_date >= ? AND award_date <= ?",
+        (week_dates[0], week_dates[-1]),
+    ).fetchall()
+    awarded_set = {r["award_date"] for r in awarded_rows}
+    weekly_days = [
+        {**d, "awarded": d["date"] in awarded_set}
+        for d in week
+    ]
+
+    shop_items = [
+        {"id": r["id"], "title": r["title"], "cost": r["cost"], "order": r["sort_order"]}
+        for r in conn.execute("SELECT id, title, cost, sort_order FROM shop_items ORDER BY sort_order ASC, id ASC").fetchall()
+    ]
+    shop_redemptions = [
+        {
+            "id": r["id"],
+            "item_id": r["item_id"],
+            "item_title": r["item_title"],
+            "cost": r["cost"],
+            "status": r["status"],
+            "requested_at": r["requested_at"],
+            "resolved_at": r["resolved_at"],
+        }
+        for r in conn.execute(
+            "SELECT id, item_id, item_title, cost, status, requested_at, resolved_at FROM shop_redemptions ORDER BY requested_at DESC, id DESC LIMIT 25"
+        ).fetchall()
+    ]
+    routine_count_row = conn.execute("SELECT COUNT(*) AS c FROM routine_tasks").fetchone()
+    routine_count = int(routine_count_row["c"] if routine_count_row else 0)
+
     return {
         "tasks": tasks,
         "stamps": stamps,
+        "weekly_days": weekly_days,
+        "weekly_success_count": sum(1 for d in weekly_days if d["awarded"]),
+        "shop_items": shop_items,
+        "shop_redemptions": shop_redemptions,
+        "routine_count": routine_count,
         "cheer_msg": meta.get("cheer_msg", "재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍"),
         "reward_goal": meta.get("reward_goal", "도장 50개 모으면: 멋진 선물 & 특별 외식!"),
         "boards_done": int(meta.get("boards_done", "0") or "0"),
@@ -269,6 +394,23 @@ def read_board(conn):
         "focus_today_sec": focus_sec,
         "focus_date": t_key,
     }
+
+
+def send_discord_text(webhook_url, content):
+    if not webhook_url or not webhook_url.startswith("http"):
+        return False, "웹훅 URL이 올바르지 않아요."
+    payload = json.dumps({"content": str(content)[:1900]}).encode("utf-8")
+    req = urllib.request.Request(
+        webhook_url,
+        data=payload,
+        headers={"Content-Type": "application/json", "User-Agent": "JaehunStudyBoard/1.0"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5):
+            return True, "ok"
+    except Exception as e:
+        return False, str(e)
 
 
 def send_discord_webhook(webhook_url, tasks, completed_task=None):
@@ -476,7 +618,7 @@ def api_complete_task(task_id):
     conn = get_db()
     try:
         init_db(conn)
-        row = conn.execute("SELECT id, minutes, done FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        row = conn.execute("SELECT id, subject, title, minutes, question, done FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if row is None:
             return jsonify(ok=False, error="할 일을 찾지 못했어요."), 404
 
@@ -494,6 +636,21 @@ def api_complete_task(task_id):
 
             t_key = today_kst()
             y_key = yesterday_kst()
+
+            conn.execute(
+                """
+                INSERT INTO task_history (record_date, task_id, subject, title, minutes, memo, question, completed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(record_date, task_id) DO UPDATE SET
+                    subject = excluded.subject,
+                    title = excluded.title,
+                    minutes = excluded.minutes,
+                    memo = excluded.memo,
+                    question = excluded.question,
+                    completed_at = excluded.completed_at
+                """,
+                (t_key, task_id, row["subject"], row["title"], int(row["minutes"] or 20), memo, row["question"] or "", time_hm_kst()),
+            )
 
             if add_sec > 0:
                 meta_key = f"focus_sec_{t_key}"
@@ -547,6 +704,7 @@ def api_uncomplete_task(task_id):
         if row["done"]:
             deduct = int(row["focus_added_sec"] or 0)
             conn.execute("UPDATE tasks SET done = 0, memo = '', focus_added_sec = 0 WHERE id = ?", (task_id,))
+            conn.execute("DELETE FROM task_history WHERE record_date = ? AND task_id = ?", (today_kst(), task_id))
             if deduct > 0:
                 meta_key = f"focus_sec_{today_kst()}"
                 prev_row = conn.execute("SELECT value FROM meta WHERE key = ?", (meta_key,)).fetchone()
@@ -637,6 +795,10 @@ def api_award_today():
     try:
         init_db(conn)
         set_meta(conn, "today_stamp_awarded", "1")
+        conn.execute(
+            "INSERT INTO daily_awards (award_date) VALUES (?) ON CONFLICT(award_date) DO NOTHING",
+            (today_kst(),),
+        )
         stamp_res = add_one_stamp(conn)
         conn.commit()
         data = read_board(conn)
@@ -745,6 +907,235 @@ def api_focus():
         set_meta(conn, meta_key, str(prev + add_sec))
         conn.commit()
         return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.post("/api/shop/items")
+def api_shop_add_item():
+    err = require_admin()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    title = str(body.get("title", "")).strip()[:40]
+    cost = max(1, min(50, int(body.get("cost", 5) or 5)))
+    if not title:
+        return jsonify(ok=False, error="보상 이름을 입력해 주세요."), 400
+    item_id = f"s_{int(time.time() * 1000)}"
+    conn = get_db()
+    try:
+        init_db(conn)
+        max_row = conn.execute("SELECT COALESCE(MAX(sort_order), 0) AS m FROM shop_items").fetchone()
+        max_order = int(max_row["m"] if max_row else 0)
+        conn.execute(
+            "INSERT INTO shop_items (id, title, cost, sort_order) VALUES (?, ?, ?, ?)",
+            (item_id, title, cost, max_order + 1),
+        )
+        conn.commit()
+        return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.put("/api/shop/items/<item_id>")
+def api_shop_edit_item(item_id):
+    err = require_admin()
+    if err:
+        return err
+    body = request.get_json(silent=True) or {}
+    title = str(body.get("title", "")).strip()[:40]
+    cost = max(1, min(50, int(body.get("cost", 5) or 5)))
+    if not title:
+        return jsonify(ok=False, error="보상 이름을 입력해 주세요."), 400
+    conn = get_db()
+    try:
+        init_db(conn)
+        conn.execute("UPDATE shop_items SET title = ?, cost = ? WHERE id = ?", (title, cost, item_id))
+        conn.commit()
+        return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.delete("/api/shop/items/<item_id>")
+def api_shop_delete_item(item_id):
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        init_db(conn)
+        conn.execute("DELETE FROM shop_items WHERE id = ?", (item_id,))
+        conn.commit()
+        return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.post("/api/shop/redeem/<item_id>")
+def api_shop_redeem(item_id):
+    conn = get_db()
+    try:
+        init_db(conn)
+        item = conn.execute("SELECT id, title, cost FROM shop_items WHERE id = ?", (item_id,)).fetchone()
+        if item is None:
+            return jsonify(ok=False, error="보상 아이템을 찾지 못했어요."), 404
+        cnt_row = conn.execute("SELECT COUNT(*) AS c FROM stamps").fetchone()
+        have = int(cnt_row["c"] if cnt_row else 0)
+        cost = int(item["cost"])
+        if have < cost:
+            return jsonify(ok=False, error=f"도장이 부족해요! ({have}/{cost}개)"), 400
+        req_id = f"r_{int(time.time() * 1000)}"
+        conn.execute(
+            "INSERT INTO shop_redemptions (id, item_id, item_title, cost, status, requested_at, resolved_at) VALUES (?, ?, ?, ?, 'pending', ?, '')",
+            (req_id, item["id"], item["title"], cost, now_kst().strftime("%Y-%m-%d %H:%M")),
+        )
+        conn.commit()
+
+        wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
+        if wh_row and wh_row["value"]:
+            msg = f"🎁 재훈이가 [{item['title']}] 교환을 신청했습니다! (도장 {cost}개 차감 요청)"
+            threading.Thread(
+                target=send_discord_text,
+                args=(wh_row["value"], msg),
+                daemon=True,
+            ).start()
+
+        return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.post("/api/shop/redemptions/<req_id>/approve")
+def api_shop_approve(req_id):
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        init_db(conn)
+        req_row = conn.execute(
+            "SELECT id, item_title, cost, status FROM shop_redemptions WHERE id = ?",
+            (req_id,),
+        ).fetchone()
+        if req_row is None:
+            return jsonify(ok=False, error="교환 신청을 찾지 못했어요."), 404
+        if req_row["status"] != "pending":
+            return jsonify(read_board(conn))
+
+        cost = int(req_row["cost"])
+        slots = [r["slot"] for r in conn.execute("SELECT slot FROM stamps ORDER BY slot DESC").fetchall()]
+        if len(slots) < cost:
+            return jsonify(ok=False, error=f"현재 보유 도장({len(slots)}개)이 {cost}개보다 부족해요."), 400
+
+        to_remove = slots[:cost]
+        for s in to_remove:
+            conn.execute("DELETE FROM stamps WHERE slot = ?", (s,))
+        conn.execute(
+            "UPDATE shop_redemptions SET status = 'approved', resolved_at = ? WHERE id = ?",
+            (now_kst().strftime("%Y-%m-%d %H:%M"), req_id),
+        )
+        conn.commit()
+        return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.post("/api/shop/redemptions/<req_id>/reject")
+def api_shop_reject(req_id):
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        init_db(conn)
+        conn.execute(
+            "UPDATE shop_redemptions SET status = 'rejected', resolved_at = ? WHERE id = ? AND status = 'pending'",
+            (now_kst().strftime("%Y-%m-%d %H:%M"), req_id),
+        )
+        conn.commit()
+        return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.post("/api/routine/save")
+def api_routine_save():
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        init_db(conn)
+        rows = conn.execute(
+            "SELECT id, subject, title, minutes, question, sort_order FROM tasks ORDER BY sort_order ASC, id ASC"
+        ).fetchall()
+        conn.execute("DELETE FROM routine_tasks")
+        for idx, r in enumerate(rows, start=1):
+            conn.execute(
+                "INSERT INTO routine_tasks (id, subject, title, minutes, question, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
+                (f"rt_{idx}", r["subject"], r["title"], int(r["minutes"] or 20), r["question"] or "", idx),
+            )
+        conn.commit()
+        data = read_board(conn)
+        data["saved_routine_count"] = len(rows)
+        return jsonify(data)
+    finally:
+        conn.close()
+
+
+@app.post("/api/routine/load")
+def api_routine_load():
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        init_db(conn)
+        rows = conn.execute(
+            "SELECT subject, title, minutes, question, sort_order FROM routine_tasks ORDER BY sort_order ASC, id ASC"
+        ).fetchall()
+        if not rows:
+            return jsonify(ok=False, error="저장된 기본 루틴이 아직 없어요!"), 400
+        conn.execute("DELETE FROM tasks")
+        base_ts = int(time.time() * 1000)
+        for idx, r in enumerate(rows, start=1):
+            conn.execute(
+                "INSERT INTO tasks (id, subject, title, minutes, done, memo, question, focus_added_sec, sort_order) VALUES (?, ?, ?, ?, 0, '', ?, 0, ?)",
+                (f"{base_ts}_{idx}", r["subject"], r["title"], int(r["minutes"] or 20), r["question"] or "", idx),
+            )
+        set_meta(conn, "today_stamp_awarded", "0")
+        conn.commit()
+        return jsonify(read_board(conn))
+    finally:
+        conn.close()
+
+
+@app.get("/api/admin/history")
+def api_admin_history():
+    err = require_admin()
+    if err:
+        return err
+    conn = get_db()
+    try:
+        init_db(conn)
+        rows = conn.execute(
+            "SELECT record_date, task_id, subject, title, minutes, memo, question, completed_at FROM task_history ORDER BY record_date DESC, completed_at DESC LIMIT 200"
+        ).fetchall()
+        grouped = {}
+        for r in rows:
+            d = r["record_date"]
+            grouped.setdefault(d, []).append({
+                "task_id": r["task_id"],
+                "subject": r["subject"],
+                "title": r["title"],
+                "minutes": r["minutes"],
+                "memo": r["memo"],
+                "question": r["question"],
+                "completed_at": r["completed_at"],
+            })
+        days = [{"date": d, "items": items} for d, items in sorted(grouped.items(), reverse=True)]
+        return jsonify(ok=True, days=days)
     finally:
         conn.close()
 
