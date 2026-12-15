@@ -4279,36 +4279,66 @@
       function renderSubjectTimerChips() {
         const row = document.getElementById('subjectRow');
         if (!row) return;
-        row.textContent = '';
         const subjects = getTodaySubjects();
         if (!subjects.length) {
           selectedSubject = '';
-          const msg = document.createElement('span');
-          msg.style.cssText = 'font-size:12px; color:var(--ink-muted);';
-          msg.textContent = '오늘 등록된 할 일 과목이 없어요.';
-          row.appendChild(msg);
+          if (row.dataset.empty !== '1') {
+            row.dataset.empty = '1';
+            row.textContent = '';
+            const msg = document.createElement('span');
+            msg.style.cssText = 'font-size:12px; color:var(--ink-muted);';
+            msg.textContent = '오늘 등록된 할 일 과목이 없어요.';
+            row.appendChild(msg);
+          }
           return;
+        }
+        if (row.dataset.empty === '1') {
+          row.dataset.empty = '0';
+          row.textContent = '';
         }
         if (!selectedSubject || !subjects.includes(selectedSubject)) {
           selectedSubject = subjects[0];
         }
-        subjects.forEach(subj => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'preset-chip' + (subj === selectedSubject ? ' active' : '');
-          const name = document.createElement('span');
-          name.className = 'chip-name';
-          name.textContent = subj;
-          btn.appendChild(name);
+
+        // 5초마다 화면을 새로 그려도 누르려던 버튼이 사라지지 않게 기존 것을 그대로 다시 쓴다
+        const chips = new Map();
+        Array.from(row.querySelectorAll('.preset-chip')).forEach(ch => {
+          if (ch.dataset.subject && subjects.includes(ch.dataset.subject)) chips.set(ch.dataset.subject, ch);
+          else ch.remove();
+        });
+
+        subjects.forEach((subj, idx) => {
+          let btn = chips.get(subj);
+          if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'preset-chip';
+            btn.dataset.subject = subj;
+            const name = document.createElement('span');
+            name.className = 'chip-name';
+            name.textContent = subj;
+            btn.appendChild(name);
+            btn.addEventListener('click', () => { selectSubjectChip(btn.dataset.subject || ''); });
+          }
+          btn.classList.toggle('active', subj === selectedSubject);
+
+          let timeEl = btn.querySelector('.chip-time');
           const sec = subjectChipSec(subj);
           if (sec > 0) {
-            const t = document.createElement('span');
-            t.className = 'chip-time';
-            t.textContent = fmtMinutes(sec);
-            btn.appendChild(t);
+            if (!timeEl) {
+              timeEl = document.createElement('span');
+              timeEl.className = 'chip-time';
+              btn.appendChild(timeEl);
+            }
+            const label = fmtMinutes(sec);
+            if (timeEl.textContent !== label) timeEl.textContent = label;
+          } else if (timeEl) {
+            timeEl.remove();
           }
-          btn.addEventListener('click', () => { selectSubjectChip(subj); });
-          row.appendChild(btn);
+
+          if (row.children[idx] !== btn) {
+            row.insertBefore(btn, row.children[idx] || null);
+          }
         });
         refreshSubjectLabels();
       }
