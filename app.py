@@ -17,6 +17,13 @@ except ImportError:
     psycopg2 = None
     RealDictCursor = None
 
+try:
+    from nacl.signing import VerifyKey
+    from nacl.exceptions import BadSignatureError
+except ImportError:  # PyNaCl이 없으면 디스코드 인터랙션 서명 검증을 할 수 없다(401로 안전하게 거절).
+    VerifyKey = None
+    BadSignatureError = Exception
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__)
 
@@ -26,6 +33,28 @@ os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "study.db")
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 ADMIN_PIN = os.environ.get("ADMIN_PIN", "0409")
+
+DISCORD_API_BASE = "https://discord.com/api/v10"
+DISCORD_USER_AGENT = "DiscordBot (https://github.com/sonjeayong0412-glitch/jaehun-study-board, 1.0)"
+DISCORD_REPLY_BUTTON_LABEL = "💬 답장하기"
+DISCORD_MODAL_TITLE = "재훈이 질문에 답장하기"
+
+
+def discord_bot_token():
+    return os.environ.get("DISCORD_BOT_TOKEN", "").strip()
+
+
+def discord_channel_id():
+    return os.environ.get("DISCORD_CHANNEL_ID", "").strip()
+
+
+def discord_public_key():
+    return os.environ.get("DISCORD_PUBLIC_KEY", "").strip()
+
+
+def discord_bot_configured():
+    """봇 토큰과 채널 ID가 둘 다 있어야 봇으로 보낸다. 없으면 기존 웹훅을 그대로 쓴다."""
+    return bool(discord_bot_token() and discord_channel_id())
 
 
 def now_kst():
@@ -611,6 +640,177 @@ def send_discord_text(webhook_url, content, photo_data_url=""):
         return False, str(e)
 
 
+def _decode_photo_data(photo_data_url):
+    """data:image/... base64 문자열을 (bytes, 확장자, MIME) 로 바꿉니다. 아니면 None."""
+    if not photo_data_url or not photo_data_url.startswith("data:image/") or ";base64," not in photo_data_url:
+        return None
+    try:
+        header, b64 = photo_data_url.split(";base64,", 1)
+        img_bytes = base64.b64decode(b64)
+    except Exception:
+        return None
+    if not img_bytes:
+        return None
+    ext = "png" if "png" in header else "jpg"
+    mime = "image/png" if ext == "png" else "image/jpeg"
+    return img_bytes, ext, mime
+
+
+def send_discord_bot_message(content, photo_data_url="", components=None):
+    """디스코드 봇 토큰으로 채널에 메시지를 보냅니다. components로 버튼을 달 수 있습니다."""
+    token = discord_bot_token()
+    channel_id = discord_channel_id()
+    if not token or not channel_id:
+        return False, "봇 토큰이나 채널 ID가 설정되지 않았어요."
+
+    payload = {"content": str(content)[:1900]}
+    if components:
+        payload["components"] = components
+
+    url = f"{DISCORD_API_BASE}/channels/{channel_id}/messages"
+    headers = {
+        "Authorization": f"Bot {token}",
+        "User-Agent": DISCORD_USER_AGENT,
+    }
+    photo = _decode_photo_data(photo_data_url)
+    if photo:
+        img_bytes, ext, mime = photo
+        boundary = f"----JaehunBoard{uuid.uuid4().hex}"
+        parts = []
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n".encode("utf-8")
+            + json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            + b"\r\n"
+        )
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"question.{ext}\"\r\nContent-Type: {mime}\r\n\r\n".encode("utf-8")
+            + img_bytes
+            + b"\r\n"
+        )
+        parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+        body_bytes = b"".join(parts)
+        headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+    else:
+        body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    req = urllib.request.Request(url, data=body_bytes, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            resp.read()
+        return True, "ok"
+    except Exception as e:
+        app.logger.warning("discord bot message failed: %s", e)
+        return False, str(e)
+
+
+def notify_new_question(content, photo_data_url, qid, webhook_url=""):
+    """새 질문 알림. 봇이 설정돼 있으면 답장 버튼이 달린 메시지를 보내고,
+    봇이 없거나 전송에 실패하면 기존 웹훅으로 보냅니다."""
+    if discord_bot_configured():
+        components = [
+            {
+                "type": 1,
+                "components": [
+                    {
+                        "type": 2,
+                        "style": 1,
+                        "label": DISCORD_REPLY_BUTTON_LABEL,
+                        "custom_id": f"reply_q:{qid}",
+                    }
+                ],
+            }
+        ]
+        ok, err = send_discord_bot_message(content, photo_data_url, components)
+        if ok:
+            return True, "ok"
+        if webhook_url:
+            return send_discord_text(webhook_url, content, photo_data_url)
+        return False, err
+    if webhook_url:
+        return send_discord_text(webhook_url, content, photo_data_url)
+    return False, "디스코드 알림이 설정되지 않았어요."
+
+
+def verify_discord_signature(signature, timestamp, body_bytes):
+    """디스코드 인터랙션 요청의 Ed25519 서명을 검증합니다. (X-Signature-Ed25519 / X-Signature-Timestamp)"""
+    public_key = discord_public_key()
+    if not public_key or not signature or not timestamp:
+        return False
+    if VerifyKey is None:
+        app.logger.warning("PyNaCl이 설치돼 있지 않아 디스코드 서명을 검증할 수 없어요.")
+        return False
+    try:
+        VerifyKey(bytes.fromhex(public_key)).verify(
+            timestamp.encode("utf-8") + body_bytes,
+            bytes.fromhex(signature),
+        )
+        return True
+    except Exception:
+        return False
+
+
+def ephemeral_message(text):
+    """버튼을 누른 사람에게만 보이는 응답(type 4, flags 64)."""
+    return {"type": 4, "data": {"content": str(text)[:1900], "flags": 64}}
+
+
+def build_reply_modal(qid):
+    """💬 답장하기 버튼을 눌렀을 때 띄우는 답변 입력 모달(type 9)."""
+    return {
+        "type": 9,
+        "data": {
+            "custom_id": f"modal_q:{qid}",
+            "title": DISCORD_MODAL_TITLE[:45],
+            "components": [
+                {
+                    "type": 1,
+                    "components": [
+                        {
+                            "type": 4,
+                            "custom_id": "answer_text",
+                            "style": 2,
+                            "label": "답변 내용",
+                            "placeholder": "재훈이에게 보낼 설명을 적어 주세요",
+                            "required": True,
+                            "max_length": 1000,
+                        }
+                    ],
+                }
+            ],
+        },
+    }
+
+
+def extract_modal_text(components, target_custom_id):
+    for row in components or []:
+        if not isinstance(row, dict):
+            continue
+        for comp in row.get("components") or []:
+            if isinstance(comp, dict) and str(comp.get("custom_id", "")) == target_custom_id:
+                return str(comp.get("value", "") or "")
+    return ""
+
+
+def save_discord_answer(qid, answer_text):
+    """모달로 받은 답변을 help_questions에 저장합니다. 질문이 없으면 None."""
+    conn = get_db()
+    try:
+        init_db(conn)
+        row = conn.execute("SELECT id FROM help_questions WHERE id = ?", (qid,)).fetchone()
+        if row is None:
+            return None
+        answered_at = now_kst().strftime("%Y-%m-%d %H:%M")
+        conn.execute(
+            "UPDATE help_questions SET answer_text = ?, status = 'answered', answered_at = ? WHERE id = ?",
+            (answer_text, answered_at, qid),
+        )
+        conn.commit()
+        return answered_at
+    finally:
+        conn.close()
+
+
 def send_discord_webhook(webhook_url, tasks, completed_task=None, photo_data_url=""):
     if not webhook_url or not webhook_url.startswith("http"):
         return False, "웹훅 URL이 올바르지 않아요."
@@ -997,7 +1197,8 @@ def api_help_task(task_id):
         conn.commit()
 
         wh_row = conn.execute("SELECT value FROM meta WHERE key = 'discord_webhook'").fetchone()
-        if wh_row and wh_row["value"]:
+        webhook_url = wh_row["value"] if wh_row and wh_row["value"] else ""
+        if discord_bot_configured() or webhook_url:
             lines = [
                 "🙋 재훈이 질문이 도착했어요.",
                 f"- **[{subject}] {task_title}**",
@@ -1010,8 +1211,8 @@ def api_help_task(task_id):
             if admin_url:
                 lines.append(f"👉 관리자 모드에서 바로 답하기: {admin_url}")
             threading.Thread(
-                target=send_discord_text,
-                args=(wh_row["value"], "\n".join(lines), photo_data),
+                target=notify_new_question,
+                args=("\n".join(lines), photo_data, qid, webhook_url),
                 daemon=True,
             ).start()
 
@@ -1838,6 +2039,64 @@ def api_timer_sync():
         return jsonify(ok=True)
     finally:
         conn.close()
+
+
+@app.post("/api/discord/interactions")
+def api_discord_interactions():
+    """디스코드 봇 인터랙션 엔드포인트.
+
+    PING(1) → pong, 답장 버튼(3) → 답변 모달, 모달 제출(5) → help_questions 저장 후 공개 답장.
+    서명이 맞지 않으면 401을 돌려준다(디스코드가 엔드포인트를 검증할 때도 이 경로를 쓴다).
+    """
+    signature = request.headers.get("X-Signature-Ed25519", "")
+    timestamp = request.headers.get("X-Signature-Timestamp", "")
+    raw_body = request.get_data(cache=False) or b""
+    if not verify_discord_signature(signature, timestamp, raw_body):
+        return jsonify({"error": "invalid request signature"}), 401
+
+    try:
+        payload = json.loads(raw_body.decode("utf-8") or "{}")
+    except Exception:
+        return jsonify({"error": "invalid payload"}), 400
+    if not isinstance(payload, dict):
+        return jsonify({"error": "invalid payload"}), 400
+
+    try:
+        interaction_type = int(payload.get("type", 0) or 0)
+    except Exception:
+        interaction_type = 0
+
+    if interaction_type == 1:  # PING
+        return jsonify({"type": 1})
+
+    data = payload.get("data") or {}
+    if not isinstance(data, dict):
+        data = {}
+    custom_id = str(data.get("custom_id", ""))
+
+    if interaction_type == 3:  # MESSAGE_COMPONENT (버튼 클릭)
+        if custom_id.startswith("reply_q:"):
+            qid = custom_id.split(":", 1)[1].strip()
+            if qid:
+                return jsonify(build_reply_modal(qid))
+        return jsonify(ephemeral_message("이 버튼은 지금 사용할 수 없어요."))
+
+    if interaction_type == 5:  # MODAL_SUBMIT (답변 입력 완료)
+        if custom_id.startswith("modal_q:"):
+            qid = custom_id.split(":", 1)[1].strip()
+            answer_text = extract_modal_text(data.get("components") or [], "answer_text").strip()
+            if not qid:
+                return jsonify(ephemeral_message("질문 번호를 찾지 못했어요."))
+            if not answer_text:
+                return jsonify(ephemeral_message("답변 내용을 적어 주세요."))
+            answer_text = answer_text[:2000]
+            if save_discord_answer(qid, answer_text) is None:
+                return jsonify(ephemeral_message("질문을 찾지 못했어요. 보드에서 질문을 다시 확인해 주세요."))
+            quoted = answer_text.replace("\r\n", "\n").replace("\n", "\n> ")
+            return jsonify({"type": 4, "data": {"content": f"✅ **형 답변 등록 완료!**\n> {quoted}"[:1900]}})
+        return jsonify(ephemeral_message("이 답변은 저장할 수 없어요."))
+
+    return jsonify({"error": f"unsupported interaction type: {interaction_type}"}), 400
 
 
 if __name__ == "__main__":
