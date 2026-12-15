@@ -1125,7 +1125,7 @@
     <!-- Admin Panel (Hidden completely unless unlocked via ?admin=true or 5x star tap + PIN 0409) -->
     <section id="adminPanelCard" class="card admin-card hidden" aria-label="형 전용 관리자 모드">
       <div class="card-head" style="margin-bottom: 8px;">
-        <h2 class="card-title">관리자</h2>
+        <h2 class="card-title">🛠️ 형 전용 관리자 모드</h2>
         <span class="pill-stat done">인증됨</span>
       </div>
 
@@ -1244,7 +1244,7 @@
       <!-- Left: Today's Tasks -->
       <section class="card" aria-label="오늘 할 일">
         <div class="card-head">
-          <h2 class="card-title">오늘 할 일</h2>
+          <h2 class="card-title">📝 오늘 할 일</h2>
           <span id="taskCountPill" class="pill-stat">0 / 0 완료</span>
         </div>
         <div class="progress-track">
@@ -1257,13 +1257,13 @@
       <div class="right-col">
         <section class="card" aria-label="공부 타이머">
           <div class="card-head">
-            <h2 class="card-title">공부 타이머</h2>
+            <h2 class="card-title">⏱️ 공부 타이머</h2>
             <span id="timerStatusPill" class="pill-stat">준비됨</span>
           </div>
           <div class="timer-wrap">
             <div class="timer-mode-tabs">
-              <button id="modeSubjectBtn" class="timer-mode-tab active" type="button">과목별</button>
-              <button id="modePomodoroBtn" class="timer-mode-tab" type="button">뽀모도로</button>
+              <button id="modeSubjectBtn" class="timer-mode-tab active" type="button">📚 과목별 타이머</button>
+              <button id="modePomodoroBtn" class="timer-mode-tab" type="button">⏱️ 뽀모도로</button>
             </div>
             <div id="timerFocusLabel" class="timer-focus-label">과목별 타이머</div>
             <div class="ring-box">
@@ -1295,20 +1295,20 @@
 
         <section class="card" aria-label="칭찬 도장판">
           <div class="card-head">
-            <h2 class="card-title">칭찬 도장판</h2>
+            <h2 class="card-title">🌟 칭찬 도장판</h2>
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <button id="bonusReqBtn" class="mini-btn bonus" type="button">보너스 요청</button>
+              <button id="bonusReqBtn" class="mini-btn bonus" type="button">⭐ 보너스 도장 요청</button>
               <span id="stampCountPill" class="pill-stat">0 / 50개</span>
             </div>
           </div>
           <div class="progress-track" style="margin-bottom: 12px;">
-            <div id="stampProgressFill" class="progress-fill" style="background: var(--amber);"></div>
+            <div id="stampProgressFill" class="progress-fill" style="background: linear-gradient(90deg, var(--amber), var(--mint));"></div>
           </div>
           <div id="stampReadyBanner" class="ready-badge hidden"></div>
           <div class="weekly-cal-box">
             <div class="weekly-cal-head">
-              <span>이번 주 공부</span>
-              <span id="weeklySuccessText" style="color: var(--amber);">0일 성공</span>
+              <span>📅 이번 주 공부 달력</span>
+              <span id="weeklySuccessText" style="color: var(--amber);">0일 성공!</span>
             </div>
             <div id="weeklyCalGrid" class="weekly-cal-grid"></div>
           </div>
@@ -1318,13 +1318,13 @@
           </div>
           <div id="stampGrid" class="stamp-grid"></div>
           <div class="stamp-footer">
-            <span>오늘 할 일을 모두 끝내면 형이 확인 후 도장을 찍어 줘요.</span>
+            <span>오늘 할 일을 모두 끝내면 형이 확인 후 도장을 찍어 줘요!</span>
           </div>
         </section>
 
         <section class="card" aria-label="도장 교환 상점">
           <div class="card-head">
-            <h2 class="card-title">도장 상점</h2>
+            <h2 class="card-title">🎁 도장 교환 상점</h2>
             <span id="shopStampPill" class="pill-stat">보유 0개</span>
           </div>
           <div id="shopItemsList" class="shop-list"></div>
@@ -1693,18 +1693,18 @@
       }
 
       function getLevelInfo(totalStamps) {
-        if (totalStamps >= 50) return 'Lv.5 공부왕';
-        if (totalStamps >= 30) return 'Lv.4 히어로';
-        if (totalStamps >= 15) return 'Lv.3 로켓';
-        if (totalStamps >= 5) return 'Lv.2 탐험가';
-        return 'Lv.1 새싹';
+        if (totalStamps >= 50) return 'Lv.5 👑 전설의 공부왕';
+        if (totalStamps >= 30) return 'Lv.4 🔥 공부 히어로';
+        if (totalStamps >= 15) return 'Lv.3 🚀 집중 로켓';
+        if (totalStamps >= 5) return 'Lv.2 ✏️ 연필 탐험가';
+        return 'Lv.1 🌱 공부 새싹';
       }
 
       function renderHeaderAndCheer() {
         const totalStamps = ((state.boards_done || 0) * 50) + Object.keys(state.stamps || {}).length;
         const lvEl = document.getElementById('levelBadge');
         if (lvEl) lvEl.textContent = getLevelInfo(totalStamps);
-        document.getElementById('streakBadge').textContent = `연속 ${state.streak_days || 0}일`;
+        document.getElementById('streakBadge').textContent = `🔥 연속 ${state.streak_days || 0}일째`;
         const focusMin = Math.floor((state.focus_today_sec || 0) / 60);
         document.getElementById('todayFocusText').textContent = `오늘 집중 ${focusMin}분`;
 
