@@ -1,4 +1,5 @@
 import base64
+import gzip
 import io
 import json
 import os
@@ -98,18 +99,47 @@ def current_week_kst():
 
 _pg_lock = threading.Lock()
 _pg_conn = None
+_pg_last_used = 0.0
 _db_initialized = False
+PG_HEALTHCHECK_IDLE_SEC = 30  # 이 시간 안에 쓴 연결은 살아 있다고 보고 SELECT 1 확인을 건너뛴다(왕복 1번 = 약 0.18초 절약)
+
+
+def _pg_connect():
+    return psycopg2.connect(
+        DATABASE_URL,
+        cursor_factory=RealDictCursor,
+        connect_timeout=10,
+        options="-c statement_timeout=8000",
+    )
+
+
+def _touch_pg():
+    global _pg_last_used
+    _pg_last_used = time.time()
+
+
+def reset_pg_connection():
+    """캐시해 둔 PostgreSQL 연결을 버린다. 다음 요청에서 새로 연결한다."""
+    global _pg_conn, _pg_last_used
+    with _pg_lock:
+        if _pg_conn is not None:
+            try:
+                _pg_conn.close()
+            except Exception:
+                pass
+        _pg_conn = None
+        _pg_last_used = 0.0
 
 
 class DBConn:
     def __init__(self):
-        global _pg_conn
+        global _pg_conn, _pg_last_used
         if DATABASE_URL and psycopg2 is not None:
             self.is_pg = True
             with _pg_lock:
                 if _pg_conn is None or _pg_conn.closed:
-                    _pg_conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
-                else:
+                    _pg_conn = _pg_connect()
+                elif time.time() - _pg_last_used > PG_HEALTHCHECK_IDLE_SEC:
                     try:
                         with _pg_conn.cursor() as cur:
                             cur.execute("SELECT 1")
@@ -118,7 +148,8 @@ class DBConn:
                             _pg_conn.close()
                         except Exception:
                             pass
-                        _pg_conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+                        _pg_conn = _pg_connect()
+                _pg_last_used = time.time()
                 self.conn = _pg_conn
         else:
             self.is_pg = False
@@ -130,8 +161,53 @@ class DBConn:
         if self.is_pg:
             cur = self.conn.cursor()
             cur.execute(sql.replace("?", "%s"), params)
+            _touch_pg()
             return cur
         return self.conn.execute(sql, params)
+
+    def batch_fetch(self, queries):
+        """여러 SELECT를 한 번에 실행해 결과 행 목록들을 돌려준다.
+
+        Render(미국)에서 Neon(싱가포르)까지 왕복이 한 번에 약 0.18초라서,
+        상태를 만들 때처럼 읽을 것이 많으면 쿼리마다 따로 보내는 대신
+        PostgreSQL에서는 한 번의 요청으로 묶어 보낸다(왕복 11번 → 1번).
+        로컬 SQLite에서는 왕복 비용이 없으니 그대로 순서대로 실행한다.
+        """
+        if not queries:
+            return []
+        if not self.is_pg:
+            return [self.conn.execute(sql, params).fetchall() for sql, params in queries]
+        try:
+            cur = self.conn.cursor()
+            parts = []
+            for sql, params in queries:
+                pg_sql = sql.replace("?", "%s")
+                try:
+                    bound = cur.mogrify(pg_sql, tuple(params) if params else None)
+                    if isinstance(bound, bytes):
+                        bound = bound.decode("utf-8")
+                    parts.append(bound)
+                except Exception:
+                    parts.append(pg_sql)
+            cur.execute(";\n".join(parts))
+            results = []
+            while True:
+                if cur.description is not None:
+                    results.append(cur.fetchall())
+                if not cur.nextset():
+                    break
+            _touch_pg()
+            while len(results) < len(queries):
+                results.append([])
+            return results[: len(queries)]
+        except Exception as exc:
+            # 묶어 보내기가 안 되면(드라이버·프록시 문제 등) 예전처럼 하나씩 읽는다. 화면은 절대 비지 않는다.
+            try:
+                self.conn.rollback()
+            except Exception:
+                pass
+            app.logger.warning("batch_fetch fallback: %s", exc)
+            return [self.conn.execute(sql, params).fetchall() for sql, params in queries]
 
     def executemany(self, sql, seq_of_params):
         if self.is_pg:
@@ -151,6 +227,16 @@ class DBConn:
             self.conn.close()
 
 
+    def execute_script(self, script):
+        """여러 SQL 문을 한 번에 실행한다(결과 행은 돌려주지 않는다)."""
+        if self.is_pg:
+            cur = self.conn.cursor()
+            cur.execute(script)
+            _touch_pg()
+            return cur
+        return self.conn.executescript(script)
+
+
 def get_db():
     return DBConn()
 
@@ -165,6 +251,32 @@ def set_meta(conn, key, value):
 _last_checked_date = None
 
 
+PG_SCHEMA_STATEMENTS = [
+    "CREATE TABLE IF NOT EXISTS tasks (\nid TEXT PRIMARY KEY,\nsubject TEXT NOT NULL,\ntitle TEXT NOT NULL,\nminutes INTEGER NOT NULL DEFAULT 20,\ndone INTEGER NOT NULL DEFAULT 0,\nmemo TEXT NOT NULL DEFAULT '',\nquestion TEXT NOT NULL DEFAULT '',\nfocus_added_sec INTEGER NOT NULL DEFAULT 0,\nsort_order INTEGER NOT NULL DEFAULT 0,\ntarget_date TEXT NOT NULL DEFAULT '',\nphoto_data TEXT NOT NULL DEFAULT '',\ncompletion_mode TEXT NOT NULL DEFAULT 'question',\nvocab_list TEXT NOT NULL DEFAULT ''\n)",
+    'CREATE TABLE IF NOT EXISTS stamps (\nslot INTEGER PRIMARY KEY,\nstamped_date TEXT NOT NULL\n)',
+    'CREATE TABLE IF NOT EXISTS meta (\nkey TEXT PRIMARY KEY,\nvalue TEXT NOT NULL\n)',
+    'CREATE TABLE IF NOT EXISTS daily_awards (\naward_date TEXT PRIMARY KEY\n)',
+    'CREATE TABLE IF NOT EXISTS shop_items (\nid TEXT PRIMARY KEY,\ntitle TEXT NOT NULL,\ncost INTEGER NOT NULL DEFAULT 5,\nsort_order INTEGER NOT NULL DEFAULT 0\n)',
+    "CREATE TABLE IF NOT EXISTS shop_redemptions (\nid TEXT PRIMARY KEY,\nitem_id TEXT NOT NULL,\nitem_title TEXT NOT NULL,\ncost INTEGER NOT NULL,\nstatus TEXT NOT NULL DEFAULT 'pending',\nrequested_at TEXT NOT NULL,\nresolved_at TEXT NOT NULL DEFAULT ''\n)",
+    "CREATE TABLE IF NOT EXISTS routine_tasks (\nid TEXT PRIMARY KEY,\nsubject TEXT NOT NULL,\ntitle TEXT NOT NULL,\nminutes INTEGER NOT NULL DEFAULT 20,\nquestion TEXT NOT NULL DEFAULT '',\nsort_order INTEGER NOT NULL DEFAULT 0,\ncompletion_mode TEXT NOT NULL DEFAULT 'question',\nvocab_list TEXT NOT NULL DEFAULT ''\n)",
+    "CREATE TABLE IF NOT EXISTS coupons (\nid TEXT PRIMARY KEY,\ntitle TEXT NOT NULL,\nsource TEXT NOT NULL DEFAULT 'lucky',\nstatus TEXT NOT NULL DEFAULT 'active',\nacquired_at TEXT NOT NULL,\nused_at TEXT NOT NULL DEFAULT ''\n)",
+    "CREATE TABLE IF NOT EXISTS help_questions (\nid TEXT PRIMARY KEY,\ntask_id TEXT NOT NULL DEFAULT '',\ntask_title TEXT NOT NULL DEFAULT '',\nsubject TEXT NOT NULL DEFAULT '',\nquestion_text TEXT NOT NULL DEFAULT '',\nquestion_photo TEXT NOT NULL DEFAULT '',\nanswer_text TEXT NOT NULL DEFAULT '',\nanswer_photo TEXT NOT NULL DEFAULT '',\nstatus TEXT NOT NULL DEFAULT 'pending',\ncreated_at TEXT NOT NULL,\nanswered_at TEXT NOT NULL DEFAULT '',\ndate_kst TEXT NOT NULL\n)",
+    "CREATE TABLE IF NOT EXISTS subject_study_times (\nstudy_date TEXT NOT NULL,\nsubject TEXT NOT NULL,\nseconds INTEGER NOT NULL DEFAULT 0,\nupdated_at TEXT NOT NULL DEFAULT '',\nPRIMARY KEY (study_date, subject)\n)",
+    "CREATE TABLE IF NOT EXISTS task_history (\nrecord_date TEXT NOT NULL,\ntask_id TEXT NOT NULL,\nsubject TEXT NOT NULL,\ntitle TEXT NOT NULL,\nminutes INTEGER NOT NULL DEFAULT 20,\nmemo TEXT NOT NULL DEFAULT '',\nquestion TEXT NOT NULL DEFAULT '',\ncompleted_at TEXT NOT NULL,\nphoto_data TEXT NOT NULL DEFAULT '',\nPRIMARY KEY (record_date, task_id)\n)",
+    "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS memo TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS question TEXT NOT NULL DEFAULT ''",
+    'ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0',
+    "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_date TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completion_mode TEXT NOT NULL DEFAULT 'question'",
+    "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS vocab_list TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE routine_tasks ADD COLUMN IF NOT EXISTS completion_mode TEXT NOT NULL DEFAULT 'question'",
+    "ALTER TABLE routine_tasks ADD COLUMN IF NOT EXISTS vocab_list TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE task_history ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE help_questions ADD COLUMN IF NOT EXISTS answer_photo TEXT NOT NULL DEFAULT ''"
+]
+
+
 def init_db(conn):
     global _db_initialized, _last_checked_date
     t_key = today_kst()
@@ -172,161 +284,136 @@ def init_db(conn):
         return
 
     if not _db_initialized:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS tasks (
-                id TEXT PRIMARY KEY,
-                subject TEXT NOT NULL,
-                title TEXT NOT NULL,
-                minutes INTEGER NOT NULL DEFAULT 20,
-                done INTEGER NOT NULL DEFAULT 0,
-                memo TEXT NOT NULL DEFAULT '',
-                question TEXT NOT NULL DEFAULT '',
-                focus_added_sec INTEGER NOT NULL DEFAULT 0,
-                sort_order INTEGER NOT NULL DEFAULT 0,
-                target_date TEXT NOT NULL DEFAULT '',
-                photo_data TEXT NOT NULL DEFAULT '',
-                completion_mode TEXT NOT NULL DEFAULT 'question',
-                vocab_list TEXT NOT NULL DEFAULT ''
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS stamps (
-                slot INTEGER PRIMARY KEY,
-                stamped_date TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS meta (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS daily_awards (
-                award_date TEXT PRIMARY KEY
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS shop_items (
-                id TEXT PRIMARY KEY,
-                title TEXT NOT NULL,
-                cost INTEGER NOT NULL DEFAULT 5,
-                sort_order INTEGER NOT NULL DEFAULT 0
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS shop_redemptions (
-                id TEXT PRIMARY KEY,
-                item_id TEXT NOT NULL,
-                item_title TEXT NOT NULL,
-                cost INTEGER NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                requested_at TEXT NOT NULL,
-                resolved_at TEXT NOT NULL DEFAULT ''
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS routine_tasks (
-                id TEXT PRIMARY KEY,
-                subject TEXT NOT NULL,
-                title TEXT NOT NULL,
-                minutes INTEGER NOT NULL DEFAULT 20,
-                question TEXT NOT NULL DEFAULT '',
-                sort_order INTEGER NOT NULL DEFAULT 0,
-                completion_mode TEXT NOT NULL DEFAULT 'question',
-                vocab_list TEXT NOT NULL DEFAULT ''
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS coupons (
-                id TEXT PRIMARY KEY,
-                title TEXT NOT NULL,
-                source TEXT NOT NULL DEFAULT 'lucky',
-                status TEXT NOT NULL DEFAULT 'active',
-                acquired_at TEXT NOT NULL,
-                used_at TEXT NOT NULL DEFAULT ''
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS help_questions (
-                id TEXT PRIMARY KEY,
-                task_id TEXT NOT NULL DEFAULT '',
-                task_title TEXT NOT NULL DEFAULT '',
-                subject TEXT NOT NULL DEFAULT '',
-                question_text TEXT NOT NULL DEFAULT '',
-                question_photo TEXT NOT NULL DEFAULT '',
-                answer_text TEXT NOT NULL DEFAULT '',
-                answer_photo TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'pending',
-                created_at TEXT NOT NULL,
-                answered_at TEXT NOT NULL DEFAULT '',
-                date_kst TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS subject_study_times (
-                study_date TEXT NOT NULL,
-                subject TEXT NOT NULL,
-                seconds INTEGER NOT NULL DEFAULT 0,
-                updated_at TEXT NOT NULL DEFAULT '',
-                PRIMARY KEY (study_date, subject)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS task_history (
-                record_date TEXT NOT NULL,
-                task_id TEXT NOT NULL,
-                subject TEXT NOT NULL,
-                title TEXT NOT NULL,
-                minutes INTEGER NOT NULL DEFAULT 20,
-                memo TEXT NOT NULL DEFAULT '',
-                question TEXT NOT NULL DEFAULT '',
-                completed_at TEXT NOT NULL,
-                photo_data TEXT NOT NULL DEFAULT '',
-                PRIMARY KEY (record_date, task_id)
-            )
-            """
-        )
-        conn.commit()
-
         if conn.is_pg:
-            for col_sql in (
-                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS memo TEXT NOT NULL DEFAULT ''",
-                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS question TEXT NOT NULL DEFAULT ''",
-                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0",
-                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS target_date TEXT NOT NULL DEFAULT ''",
-                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
-                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completion_mode TEXT NOT NULL DEFAULT 'question'",
-                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS vocab_list TEXT NOT NULL DEFAULT ''",
-                "ALTER TABLE routine_tasks ADD COLUMN IF NOT EXISTS completion_mode TEXT NOT NULL DEFAULT 'question'",
-                "ALTER TABLE routine_tasks ADD COLUMN IF NOT EXISTS vocab_list TEXT NOT NULL DEFAULT ''",
-                "ALTER TABLE task_history ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
-                "ALTER TABLE help_questions ADD COLUMN IF NOT EXISTS answer_photo TEXT NOT NULL DEFAULT ''",
-            ):
-                conn.execute(col_sql)
-            conn.commit()
+            # PostgreSQL은 왕복이 비싸서(Neon 싱가포르까지 한 번에 ~0.18초) 스키마 준비를 한 방에 보낸다.
+            try:
+                conn.execute_script(";\n".join(PG_SCHEMA_STATEMENTS))
+                conn.commit()
+            except Exception as exc:
+                app.logger.warning("schema batch failed, running one by one: %s", exc)
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                for stmt in PG_SCHEMA_STATEMENTS:
+                    conn.execute(stmt)
+                conn.commit()
         else:
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS tasks (
+            id TEXT PRIMARY KEY,
+            subject TEXT NOT NULL,
+            title TEXT NOT NULL,
+            minutes INTEGER NOT NULL DEFAULT 20,
+            done INTEGER NOT NULL DEFAULT 0,
+            memo TEXT NOT NULL DEFAULT '',
+            question TEXT NOT NULL DEFAULT '',
+            focus_added_sec INTEGER NOT NULL DEFAULT 0,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            target_date TEXT NOT NULL DEFAULT '',
+            photo_data TEXT NOT NULL DEFAULT '',
+            completion_mode TEXT NOT NULL DEFAULT 'question',
+            vocab_list TEXT NOT NULL DEFAULT ''
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS stamps (
+            slot INTEGER PRIMARY KEY,
+            stamped_date TEXT NOT NULL
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS daily_awards (
+            award_date TEXT PRIMARY KEY
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS shop_items (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            cost INTEGER NOT NULL DEFAULT 5,
+            sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS shop_redemptions (
+            id TEXT PRIMARY KEY,
+            item_id TEXT NOT NULL,
+            item_title TEXT NOT NULL,
+            cost INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            requested_at TEXT NOT NULL,
+            resolved_at TEXT NOT NULL DEFAULT ''
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS routine_tasks (
+            id TEXT PRIMARY KEY,
+            subject TEXT NOT NULL,
+            title TEXT NOT NULL,
+            minutes INTEGER NOT NULL DEFAULT 20,
+            question TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            completion_mode TEXT NOT NULL DEFAULT 'question',
+            vocab_list TEXT NOT NULL DEFAULT ''
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS coupons (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'lucky',
+            status TEXT NOT NULL DEFAULT 'active',
+            acquired_at TEXT NOT NULL,
+            used_at TEXT NOT NULL DEFAULT ''
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS help_questions (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL DEFAULT '',
+            task_title TEXT NOT NULL DEFAULT '',
+            subject TEXT NOT NULL DEFAULT '',
+            question_text TEXT NOT NULL DEFAULT '',
+            question_photo TEXT NOT NULL DEFAULT '',
+            answer_text TEXT NOT NULL DEFAULT '',
+            answer_photo TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at TEXT NOT NULL,
+            answered_at TEXT NOT NULL DEFAULT '',
+            date_kst TEXT NOT NULL
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS subject_study_times (
+            study_date TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            seconds INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (study_date, subject)
+            )
+            """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS task_history (
+            record_date TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            title TEXT NOT NULL,
+            minutes INTEGER NOT NULL DEFAULT 20,
+            memo TEXT NOT NULL DEFAULT '',
+            question TEXT NOT NULL DEFAULT '',
+            completed_at TEXT NOT NULL,
+            photo_data TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (record_date, task_id)
+            )
+            """)
+            conn.commit()
             for col_sql in (
                 "ALTER TABLE tasks ADD COLUMN memo TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE tasks ADD COLUMN question TEXT NOT NULL DEFAULT ''",
@@ -437,10 +524,76 @@ def add_one_stamp(conn):
     }
 
 
-def read_board(conn):
+def _board_queries(t_key):
+    """보드 상태를 만드는 데 필요한 SELECT 목록. (이름, SQL, 파라미터) 순서가 결과 순서와 같다."""
+    week = current_week_kst()
+    week_start, week_end = week[0]["date"], week[-1]["date"]
+    return week, [
+        (
+            "tasks",
+            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date, photo_data, completion_mode, vocab_list FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
+            (t_key,),
+        ),
+        (
+            "upcoming",
+            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date, completion_mode, vocab_list FROM tasks WHERE target_date > ? ORDER BY target_date ASC, sort_order ASC, id ASC",
+            (t_key,),
+        ),
+        ("stamps", "SELECT slot, stamped_date FROM stamps ORDER BY slot ASC", ()),
+        ("meta", "SELECT key, value FROM meta", ()),
+        (
+            "subject_times",
+            "SELECT subject, seconds FROM subject_study_times WHERE study_date = ? ORDER BY seconds DESC, subject ASC",
+            (t_key,),
+        ),
+        (
+            "awards",
+            "SELECT award_date FROM daily_awards WHERE award_date >= ? AND award_date <= ?",
+            (week_start, week_end),
+        ),
+        ("shop_items", "SELECT id, title, cost, sort_order FROM shop_items ORDER BY sort_order ASC, id ASC", ()),
+        (
+            "redemptions",
+            "SELECT id, item_id, item_title, cost, status, requested_at, resolved_at FROM shop_redemptions ORDER BY requested_at DESC, id DESC LIMIT 25",
+            (),
+        ),
+        ("routine_count", "SELECT COUNT(*) AS c FROM routine_tasks", ()),
+        (
+            "coupons",
+            "SELECT id, title, source, status, acquired_at, used_at FROM coupons ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, acquired_at DESC, id DESC LIMIT 30",
+            (),
+        ),
+        (
+            "help",
+            """
+            SELECT id, task_id, task_title, subject, question_text, question_photo,
+                   answer_text, answer_photo, status, created_at, answered_at, date_kst
+            FROM help_questions
+            WHERE status = 'pending'
+               OR date_kst = ?
+               OR task_id IN (SELECT id FROM tasks WHERE target_date = '' OR target_date <= ?)
+            ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC, id DESC
+            LIMIT 30
+            """,
+            (t_key, t_key),
+        ),
+    ]
+
+
+def read_board(conn, light=False):
+    """보드 전체 상태를 읽는다.
+
+    light=True 이면 사진(base64) 원문 대신 has_photo 같은 참/거짓 표시만 내려보낸다.
+    재훈이 화면이 주기적으로 상태를 확인할 때 응답을 가볍게 유지하려는 것이다.
+    """
     t_key = today_kst()
-    tasks = [
-        {
+    week, queries = _board_queries(t_key)
+    rows = conn.batch_fetch([(sql, params) for _, sql, params in queries])
+    by_key = {name: result for (name, _, _), result in zip(queries, rows)}
+
+    tasks = []
+    for r in by_key["tasks"]:
+        item = {
             "id": r["id"],
             "subject": r["subject"],
             "title": r["title"],
@@ -450,15 +603,13 @@ def read_board(conn):
             "question": r["question"] or "",
             "order": r["sort_order"],
             "target_date": r["target_date"] or t_key,
-            "photo_data": r["photo_data"] or "",
+            "photo_data": "" if light else (r["photo_data"] or ""),
             "completion_mode": r["completion_mode"] or "question",
             "vocab_list": r["vocab_list"] or "",
         }
-        for r in conn.execute(
-            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date, photo_data, completion_mode, vocab_list FROM tasks WHERE target_date = '' OR target_date <= ? ORDER BY sort_order ASC, id ASC",
-            (t_key,),
-        ).fetchall()
-    ]
+        if light:
+            item["has_photo"] = bool(r["photo_data"])
+        tasks.append(item)
     upcoming_tasks = [
         {
             "id": r["id"],
@@ -473,38 +624,25 @@ def read_board(conn):
             "completion_mode": r["completion_mode"] or "question",
             "vocab_list": r["vocab_list"] or "",
         }
-        for r in conn.execute(
-            "SELECT id, subject, title, minutes, done, memo, question, sort_order, target_date, completion_mode, vocab_list FROM tasks WHERE target_date > ? ORDER BY target_date ASC, sort_order ASC, id ASC",
-            (t_key,),
-        ).fetchall()
+        for r in by_key["upcoming"]
     ]
     stamps = {}
-    for r in conn.execute("SELECT slot, stamped_date FROM stamps ORDER BY slot ASC").fetchall():
+    for r in by_key["stamps"]:
         stamps[str(r["slot"])] = {"date": r["stamped_date"]}
 
-    meta = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta").fetchall()}
-    t_key = today_kst()
+    meta = {r["key"]: r["value"] for r in by_key["meta"]}
     focus_sec = int(meta.get(f"focus_sec_{t_key}", "0") or "0")
 
     # 과목별 오늘 공부 시간(초). 과목 타이머가 저장한 값이며, 뽀모도로·할 일 완료 기록(focus_sec)과 따로 쌓인다.
     subject_times = {}
-    for r in conn.execute(
-        "SELECT subject, seconds FROM subject_study_times WHERE study_date = ? ORDER BY seconds DESC, subject ASC",
-        (t_key,),
-    ).fetchall():
+    for r in by_key["subject_times"]:
         subj_name = (r["subject"] or "").strip()
         if not subj_name:
             continue
         subject_times[subj_name] = int(r["seconds"] or 0)
     subject_total_sec = sum(subject_times.values())
 
-    week = current_week_kst()
-    week_dates = [d["date"] for d in week]
-    awarded_rows = conn.execute(
-        "SELECT award_date FROM daily_awards WHERE award_date >= ? AND award_date <= ?",
-        (week_dates[0], week_dates[-1]),
-    ).fetchall()
-    awarded_set = {r["award_date"] for r in awarded_rows}
+    awarded_set = {r["award_date"] for r in by_key["awards"]}
     weekly_days = [
         {**d, "awarded": d["date"] in awarded_set}
         for d in week
@@ -512,7 +650,7 @@ def read_board(conn):
 
     shop_items = [
         {"id": r["id"], "title": r["title"], "cost": r["cost"], "order": r["sort_order"]}
-        for r in conn.execute("SELECT id, title, cost, sort_order FROM shop_items ORDER BY sort_order ASC, id ASC").fetchall()
+        for r in by_key["shop_items"]
     ]
     shop_redemptions = [
         {
@@ -524,11 +662,9 @@ def read_board(conn):
             "requested_at": r["requested_at"],
             "resolved_at": r["resolved_at"],
         }
-        for r in conn.execute(
-            "SELECT id, item_id, item_title, cost, status, requested_at, resolved_at FROM shop_redemptions ORDER BY requested_at DESC, id DESC LIMIT 25"
-        ).fetchall()
+        for r in by_key["redemptions"]
     ]
-    routine_count_row = conn.execute("SELECT COUNT(*) AS c FROM routine_tasks").fetchone()
+    routine_count_row = by_key["routine_count"][0] if by_key["routine_count"] else None
     routine_count = int(routine_count_row["c"] if routine_count_row else 0)
     coupons = [
         {
@@ -539,9 +675,7 @@ def read_board(conn):
             "acquired_at": r["acquired_at"],
             "used_at": r["used_at"],
         }
-        for r in conn.execute(
-            "SELECT id, title, source, status, acquired_at, used_at FROM coupons ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, acquired_at DESC, id DESC LIMIT 30"
-        ).fetchall()
+        for r in by_key["coupons"]
     ]
     lucky_avail = meta.get("lucky_box_available_date", "") == t_key
     lucky_drawn = meta.get("lucky_box_drawn_date", "") == t_key
@@ -553,35 +687,26 @@ def read_board(conn):
 
     # 형에게 보낸 질문: 아직 답하지 않은 것과, 오늘 보드에 남아 있는 할 일의 질문을 보여 준다.
     # (답변을 기다리거나 답을 다시 보려는 질문이 자정을 넘겼다고 사라지지 않게)
-    help_questions = [
-        {
+    help_questions = []
+    for r in by_key["help"]:
+        q = {
             "id": r["id"],
             "task_id": r["task_id"] or "",
             "task_title": r["task_title"] or "",
             "subject": r["subject"] or "",
             "question_text": r["question_text"] or "",
-            "question_photo": r["question_photo"] or "",
+            "question_photo": "" if light else (r["question_photo"] or ""),
             "answer_text": r["answer_text"] or "",
-            "answer_photo": r["answer_photo"] or "",
+            "answer_photo": "" if light else (r["answer_photo"] or ""),
             "status": r["status"] or "pending",
             "created_at": r["created_at"] or "",
             "answered_at": r["answered_at"] or "",
             "date_kst": r["date_kst"] or "",
         }
-        for r in conn.execute(
-            """
-            SELECT id, task_id, task_title, subject, question_text, question_photo,
-                   answer_text, answer_photo, status, created_at, answered_at, date_kst
-            FROM help_questions
-            WHERE status = 'pending'
-               OR date_kst = ?
-               OR task_id IN (SELECT id FROM tasks WHERE target_date = '' OR target_date <= ?)
-            ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, created_at DESC, id DESC
-            LIMIT 30
-            """,
-            (t_key, t_key),
-        ).fetchall()
-    ]
+        if light:
+            q["has_question_photo"] = bool(r["question_photo"])
+            q["has_answer_photo"] = bool(r["answer_photo"])
+        help_questions.append(q)
 
     return {
         "tasks": tasks,
@@ -1023,11 +1148,25 @@ def require_admin():
     return None
 
 
+STATIC_CACHE_SEC = 7 * 24 * 60 * 60  # 아이콘·매니페스트는 일주일 캐시 (주소에 ?v=2 로 버전을 붙여 바꾼다)
+_INDEX_HTML_CACHE = {"mtime": None, "html": ""}
+
+
+def _index_html():
+    path = os.path.join(BASE_DIR, "index.html")
+    mtime = os.path.getmtime(path)
+    if _INDEX_HTML_CACHE["mtime"] != mtime:
+        with open(path, "r", encoding="utf-8") as f:
+            _INDEX_HTML_CACHE["html"] = f.read()
+        _INDEX_HTML_CACHE["mtime"] = mtime
+    return _INDEX_HTML_CACHE["html"], mtime
+
+
 @app.get("/")
 def home():
-    if request.args.get("admin") == "true":
-        with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
-            html = f.read()
+    html, mtime = _index_html()
+    is_admin = request.args.get("admin") == "true"
+    if is_admin:
         html = (
             html.replace("<title>재훈이 공부 보드</title>", "<title>재훈이 공부 관리</title>")
             .replace("/icon.png?v=2", "/admin-icon.png?v=2")
@@ -1035,88 +1174,162 @@ def home():
             .replace("/manifest.json", "/admin-manifest.json")
             .replace('content="재훈이 공부"', 'content="공부 관리"')
         )
-        return html, 200, {"Content-Type": "text/html; charset=utf-8"}
-    return send_from_directory(BASE_DIR, "index.html")
+    etag = f'W/"idx-{int(mtime)}-{"a" if is_admin else "u"}"'
+    headers = {"ETag": etag, "Cache-Control": "no-cache"}
+    inm = request.headers.get("If-None-Match", "")
+    if etag in [part.strip() for part in inm.split(",")]:
+        return "", 304, headers
+    return html, 200, {"Content-Type": "text/html; charset=utf-8", **headers}
 
 
 @app.get("/admin-icon.png")
 def admin_icon():
-    return send_from_directory(BASE_DIR, "admin-icon.png")
+    return send_from_directory(BASE_DIR, "admin-icon.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/admin-icon-192.png")
 def admin_icon_192():
-    return send_from_directory(BASE_DIR, "admin-icon-192.png")
+    return send_from_directory(BASE_DIR, "admin-icon-192.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/admin-icon-512.png")
 def admin_icon_512():
-    return send_from_directory(BASE_DIR, "admin-icon-512.png")
+    return send_from_directory(BASE_DIR, "admin-icon-512.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/admin-apple-touch-icon.png")
 def admin_apple_touch_icon():
-    return send_from_directory(BASE_DIR, "admin-apple-touch-icon.png")
+    return send_from_directory(BASE_DIR, "admin-apple-touch-icon.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/admin-manifest.json")
 def admin_manifest():
-    return send_from_directory(BASE_DIR, "admin-manifest.json", mimetype="application/manifest+json")
+    return send_from_directory(BASE_DIR, "admin-manifest.json", mimetype="application/manifest+json", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/icon.png")
 def app_icon():
-    return send_from_directory(BASE_DIR, "icon.png")
+    return send_from_directory(BASE_DIR, "icon.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/icon-192.png")
 def app_icon_192():
-    return send_from_directory(BASE_DIR, "icon-192.png")
+    return send_from_directory(BASE_DIR, "icon-192.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/icon-512.png")
 def app_icon_512():
-    return send_from_directory(BASE_DIR, "icon-512.png")
+    return send_from_directory(BASE_DIR, "icon-512.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/apple-touch-icon.png")
 def apple_touch_icon():
-    return send_from_directory(BASE_DIR, "apple-touch-icon.png")
+    return send_from_directory(BASE_DIR, "apple-touch-icon.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/favicon.ico")
 def favicon():
-    return send_from_directory(BASE_DIR, "icon-192.png")
+    return send_from_directory(BASE_DIR, "icon-192.png", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/manifest.json")
 def manifest():
-    return send_from_directory(BASE_DIR, "manifest.json", mimetype="application/manifest+json")
+    return send_from_directory(BASE_DIR, "manifest.json", mimetype="application/manifest+json", max_age=STATIC_CACHE_SEC)
 
 
 @app.get("/ping")
 def ping():
-    return "pong", 200, {"Content-Type": "text/plain; charset=utf-8"}
+    # Render 무료 플랜의 슬립을 막는 keep-alive(GitHub Actions)가 5분마다 부르는 가장 가벼운 주소.
+    # DB를 건드리지 않고 바로 pong을 돌려준다. 캐시에 가로채이지 않게 no-store.
+    return "pong", 200, {"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"}
+
+
+_GZIP_TEXT_TYPES = (
+    "application/json",
+    "text/html",
+    "text/css",
+    "text/javascript",
+    "application/javascript",
+    "text/plain",
+    "image/svg+xml",
+    "application/manifest+json",
+)
+_html_gzip_cache = {}
+
+
+@app.after_request
+def _speed_up_response(resp):
+    """응답 캐시 규칙과 gzip 압축을 한곳에서 맞춘다."""
+    path = request.path or ""
+    if path.startswith("/api/"):
+        # 상태·동작 응답은 사파리가 임의로 저장해 두면 안 된다(항상 서버 최신 값).
+        resp.headers["Cache-Control"] = "no-store"
+    if resp.status_code != 200 or request.method == "HEAD":
+        return resp
+    accept = (request.headers.get("Accept-Encoding") or "").lower()
+    if "gzip" not in accept or "Content-Encoding" in resp.headers:
+        return resp
+    ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if ctype not in _GZIP_TEXT_TYPES:
+        return resp
+    try:
+        resp.direct_passthrough = False
+        raw = resp.get_data()
+    except Exception:
+        return resp
+    if len(raw) < 600:
+        return resp
+    cache_key = None
+    if ctype == "text/html":
+        cache_key = (path, resp.headers.get("ETag", ""), request.query_string.decode("latin1"))
+    body = _html_gzip_cache.get(cache_key) if cache_key else None
+    if body is None:
+        body = gzip.compress(raw, 6)
+        if cache_key:
+            _html_gzip_cache.clear()
+            _html_gzip_cache[cache_key] = body
+    resp.set_data(body)
+    resp.headers["Content-Encoding"] = "gzip"
+    resp.headers["Content-Length"] = str(len(body))
+    vary = resp.headers.get("Vary", "")
+    if "Accept-Encoding" not in vary:
+        resp.headers["Vary"] = f"{vary}, Accept-Encoding" if vary else "Accept-Encoding"
+    return resp
+
+
+def _state_light_flag():
+    return str(request.args.get("light", "")).strip().lower() in ("1", "true", "yes")
+
+
+def _build_state(light):
+    conn = get_db()
+    try:
+        init_db(conn)
+        return read_board(conn, light=light)
+    finally:
+        conn.close()
+
+
+def _state_with_retry(light):
+    try:
+        return _build_state(light)
+    except Exception as exc:
+        if DATABASE_URL and psycopg2 is not None and isinstance(exc, psycopg2.Error):
+            # 오래 쉬어 끊긴 DB 연결이면 한 번 새로 연결해서 다시 읽는다.
+            reset_pg_connection()
+            return _build_state(light)
+        raise
 
 
 @app.get("/api/load")
 def api_load():
-    conn = get_db()
-    try:
-        init_db(conn)
-        return jsonify(read_board(conn))
-    finally:
-        conn.close()
+    return jsonify(_state_with_retry(_state_light_flag()))
 
 
 @app.get("/api/state")
 def api_state():
-    conn = get_db()
-    try:
-        init_db(conn)
-        return jsonify(read_board(conn))
-    finally:
-        conn.close()
+    # ?light=1 이면 사진 데이터를 빼고 has_photo 표시만 내려 가볍게 주기 동기화에 쓴다.
+    return jsonify(_state_with_retry(_state_light_flag()))
 
 
 @app.post("/api/admin/verify")
@@ -2288,6 +2501,38 @@ def api_admin_restore():
         conn.close()
 
 
+STUDY_START_COOLDOWN_SEC = 300  # 같은 과목을 다시 시작한 알림은 5분에 한 번만 보낸다
+STUDY_START_GLOBAL_GAP_SEC = 20  # 과목을 빠르게 바꿔 눌러도 알림이 쏟아지지 않게 최소 간격
+STUDY_START_NOTIFY_KEY = "study_start_notify"
+
+
+def _load_json_dict(raw):
+    try:
+        value = json.loads(raw or "{}")
+        return value if isinstance(value, dict) else {}
+    except Exception:
+        return {}
+
+
+def notify_study_start(subject, webhook_url=""):
+    """재훈이가 과목 타이머를 시작하면 디스코드 채널에 알린다. 봇 토큰 우선, 없으면 저장된 웹훅."""
+    content = f"📚 재훈이가 [{subject}] 공부를 시작했어요!"
+    try:
+        if discord_bot_configured():
+            ok, err = send_discord_bot_message(content)
+            if ok:
+                return True
+            app.logger.warning("study start bot message failed: %s", err)
+        if webhook_url:
+            ok, err = send_discord_text(webhook_url, content)
+            if ok:
+                return True
+            app.logger.warning("study start webhook failed: %s", err)
+    except Exception as exc:  # 알림 실패가 앱 동작에 영향을 주면 안 된다
+        app.logger.warning("study start notify failed: %s", exc)
+    return False
+
+
 @app.post("/api/timer/sync")
 def api_timer_sync():
     body = request.get_json(silent=True) or {}
@@ -2305,12 +2550,52 @@ def api_timer_sync():
         "run_sec": max(0, int(body.get("run_sec", 0) or 0)),
         "updated_at": int(time.time() * 1000),
     }
+    now_ts = time.time()
     conn = get_db()
     try:
         init_db(conn)
+        prev_rows = conn.execute(
+            "SELECT key, value FROM meta WHERE key IN ('live_timer', 'discord_webhook', ?)",
+            (STUDY_START_NOTIFY_KEY,),
+        ).fetchall()
+        prev_meta = {r["key"]: r["value"] for r in prev_rows}
+        prev_timer = _load_json_dict(prev_meta.get("live_timer"))
+        notify_state = _load_json_dict(prev_meta.get(STUDY_START_NOTIFY_KEY))
+        webhook_url = prev_meta.get("discord_webhook", "") or ""
+        cooldowns = notify_state.get("subjects") if isinstance(notify_state.get("subjects"), dict) else {}
+
+        subject = payload["subject"]
+        prev_running = bool(prev_timer.get("running"))
+        prev_subject = str(prev_timer.get("subject", "") or "")
+        # 달리던 중 20초마다 오는 동기화가 아니라, '멈춤→시작' 또는 '다른 과목 시작'일 때만 알린다.
+        is_start = (
+            payload["running"]
+            and not payload["is_break"]
+            and bool(subject)
+            and (not prev_running or prev_subject != subject)
+        )
+        should_notify = False
+        if is_start:
+            last_same = float(cooldowns.get(subject, 0) or 0)
+            last_any = float(notify_state.get("last_any", 0) or 0)
+            if now_ts - last_same >= STUDY_START_COOLDOWN_SEC and now_ts - last_any >= STUDY_START_GLOBAL_GAP_SEC:
+                should_notify = True
+
         set_meta(conn, "live_timer", json.dumps(payload, ensure_ascii=False))
+        if should_notify:
+            cooldowns[subject] = now_ts
+            set_meta(
+                conn,
+                STUDY_START_NOTIFY_KEY,
+                json.dumps({"subjects": cooldowns, "last_any": now_ts}, ensure_ascii=False),
+            )
         conn.commit()
-        return jsonify(ok=True)
+
+        notified = False
+        if should_notify:
+            notified = notify_study_start(subject, webhook_url)
+            # 알림이 실패해도 타이머 동기화는 성공으로 돌려준다(쿨다운은 그대로 두어 재시도 폭주를 막는다).
+        return jsonify(ok=True, notified=notified)
     finally:
         conn.close()
 

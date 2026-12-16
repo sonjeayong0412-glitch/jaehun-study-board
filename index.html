@@ -230,6 +230,11 @@
       -webkit-tap-highlight-color: transparent;
     }
 
+    /* 휴대폰에서 두 번 탭 확대를 기다리느라 누른 뒤 반응이 늦는 일이 없게 */
+    button, a, .check-btn, .preset-chip, .task-body, .dock-item {
+      touch-action: manipulation;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
@@ -2018,7 +2023,38 @@
   <script>
     (function () {
       const CIRC = 2 * Math.PI * 52;
-      let state = window.initialData || {
+      // ── 마지막으로 받은 상태를 기기에 저장해 두었다가, 서버가 깨어나는 동안에도 바로 그린다 ──
+      // (Render 무료 플랜은 자고 나면 첫 응답이 13~45초 걸려서 흰 화면·스피너만 보이면 끊긴 것처럼 느껴진다)
+      const STATE_CACHE_KEY = 'jh_state_cache_v1';
+      function cachedState() {
+        try {
+          const raw = localStorage.getItem(STATE_CACHE_KEY);
+          if (!raw) return null;
+          const obj = JSON.parse(raw);
+          if (!obj || !Array.isArray(obj.tasks)) return null;
+          // 어제 화면을 오늘 것으로 보여 주지 않는다
+          if (obj.today_date && obj.today_date !== getKstDateStr(0)) return null;
+          return obj;
+        } catch (e) {
+          return null;
+        }
+      }
+      function cacheState(next) {
+        if (!next || !Array.isArray(next.tasks)) return;
+        let raw = '';
+        try { raw = JSON.stringify(next); } catch (e) { return; }
+        if (!raw || raw.length > 1500000) {
+          // 저장 공간(약 5MB)이 모자라지 않게 사진은 빼고 저장한다
+          const slim = Object.assign({}, next, {
+            tasks: (next.tasks || []).map(t => Object.assign({}, t, { photo_data: '' })),
+            help_questions: (next.help_questions || []).map(q => Object.assign({}, q, { question_photo: '', answer_photo: '' }))
+          });
+          try { raw = JSON.stringify(slim); } catch (e) { return; }
+        }
+        try { localStorage.setItem(STATE_CACHE_KEY, raw); } catch (e) {}
+      }
+
+      let state = window.initialData || cachedState() || {
         tasks: [],
         stamps: {},
         cheer_msg: '재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍',
@@ -2159,6 +2195,7 @@
         }
         if (data.tasks !== undefined) {
           state = data;
+          cacheState(state);
           renderAll();
         }
         return data;
@@ -2213,7 +2250,7 @@
           sessionStorage.setItem('jh_admin_pin', pin);
           document.getElementById('pinModal').classList.add('hidden');
           await loadAdminSettings();
-          renderAll();
+          renderAll(true);
           showToast('관리자 모드를 열었어요.');
         } catch (err) {
           showToast(err.message);
@@ -2236,7 +2273,7 @@
         adminPin = '';
         isAdmin = false;
         sessionStorage.removeItem('jh_admin_pin');
-        renderAll();
+        renderAll(true);
         showToast('관리자 모드를 닫았어요.');
       });
 
@@ -3082,14 +3119,21 @@
           if (vocabTaskCtx) {
             const ctx = vocabTaskCtx;
             vocabTaskCtx = null;
+            const prevTasks = state.tasks;
+            state.tasks = markTaskDoneLocally(ctx.id, `영단어 미니 테스트 ${vocabTotalCount}/${vocabTotalCount} 통과!`, '');
+            renderTasks();
+            playChime();
+            launchConfetti();
             apiCall('api/tasks/' + encodeURIComponent(ctx.id) + '/complete', 'POST', {
               memo: `영단어 미니 테스트 ${vocabTotalCount}/${vocabTotalCount} 통과!`,
               add_focus_sec: ctx.addFocusSec
             }).then(() => {
-              playChime();
-              launchConfetti();
               showToast('영단어 테스트 통과!');
-            }).catch(err => showToast(err.message));
+            }).catch(err => {
+              state.tasks = prevTasks;
+              renderTasks();
+              showToast(err.message);
+            });
           }
           return;
         }
@@ -3211,6 +3255,14 @@
         document.getElementById('memoModal').classList.add('hidden');
       });
 
+      // 서버 응답을 기다리지 않고 화면부터 바꿔 둔다(실패하면 원래대로 되돌린다)
+      function markTaskDoneLocally(taskId, memo, photo) {
+        const list = (state.tasks || []).map(t => (
+          t.id === taskId ? Object.assign({}, t, { done: true, memo: memo, photo_data: photo || '' }) : t
+        ));
+        return list;
+      }
+
       document.getElementById('memoSubmitBtn').addEventListener('click', async () => {
         if (!pendingCompleteTask) return;
         const memo = document.getElementById('memoInput').value.trim();
@@ -3220,19 +3272,25 @@
           return;
         }
         const target = pendingCompleteTask;
+        const photo = memoPhotoData;
+        const prevTasks = state.tasks;
+        state.tasks = markTaskDoneLocally(target.id, memo, photo);
+        pendingCompleteTask = null;
+        memoPhotoData = '';
+        document.getElementById('memoModal').classList.add('hidden');
+        renderTasks();
+        playChime();
+        launchConfetti();
         try {
           await apiCall('api/tasks/' + encodeURIComponent(target.id) + '/complete', 'POST', {
             memo,
             add_focus_sec: target.addFocusSec,
-            photo_data: memoPhotoData
+            photo_data: photo
           });
-          pendingCompleteTask = null;
-          memoPhotoData = '';
-          document.getElementById('memoModal').classList.add('hidden');
-          playChime();
-          launchConfetti();
           showToast('완료! 다 끝내면 형이 도장을 찍어 줄 거야.');
         } catch (err) {
+          state.tasks = prevTasks;
+          renderTasks();
           showToast(err.message);
         }
       });
@@ -3663,7 +3721,38 @@
         }
       }
 
-      function renderAll() {
+      // 화면에 실제로 보이는 값만 모아 지문을 만든다(사진 원문은 길이만).
+      function stateSig(s) {
+        const taskSig = (list) => (list || []).map(t => [
+          t.id, t.subject, t.title, t.minutes, t.done ? 1 : 0, t.memo || '', t.question || '',
+          t.target_date || '', t.completion_mode || '', (t.vocab_list || '').length, (t.photo_data || '').length
+        ]);
+        return JSON.stringify([
+          isAdmin ? 1 : 0,
+          taskSig(s.tasks),
+          taskSig(s.upcoming_tasks),
+          Object.keys(s.stamps || {}).sort(),
+          s.boards_done || 0, s.streak_days || 0, s.cheer_msg || '', s.reward_goal || '',
+          s.bonus_requested ? 1 : 0, s.today_stamp_awarded ? 1 : 0,
+          s.praise || null, s.lucky_box || null,
+          (s.coupons || []).map(c => [c.id, c.status]),
+          (s.shop_items || []).map(i => [i.id, i.title, i.cost]),
+          (s.shop_redemptions || []).map(r => [r.id, r.status]),
+          (s.weekly_days || []).map(d => [d.date, d.awarded ? 1 : 0]),
+          (s.help_questions || []).map(q => [
+            q.id, q.status, q.answered_at || '', (q.question_text || '').length,
+            (q.answer_text || '').length, (q.question_photo || '').length, (q.answer_photo || '').length
+          ]),
+          s.subject_times || null, s.focus_today_sec || 0, s.routine_count || 0,
+          s.live_timer ? [s.live_timer.running ? 1 : 0, s.live_timer.subject || '', s.live_timer.label || ''] : null
+        ]);
+      }
+      let renderSig = '';
+
+      function renderAll(force) {
+        const sig = stateSig(state);
+        if (!force && sig === renderSig) return;
+        renderSig = sig;
         renderAdminUI();
         renderAdminQuestions();
         syncSubjectOptions();
@@ -4289,7 +4378,8 @@
           updateTimerUI();
           return;
         }
-        await flushSubjectTime();
+        // 저장은 뒤에서 끝내고 화면은 바로 바꾼다(터치하면 즉시 반응해야 한다)
+        flushSubjectTime();
         selectedSubject = subj;
         subjectRunSec = 0;
         renderSubjectTimerChips();
@@ -4477,33 +4567,43 @@
         }).catch(() => {});
       }
 
+      // 재훈이가 보낸 동기화 값을 기준으로 초를 이어서 센다(달리는 동안만 증가, 멈추면 멈춤).
+      function liveSubjectSecNow(lt) {
+        const base = Math.max(0, parseInt(lt.subject_sec, 10) || 0) + Math.max(0, parseInt(lt.run_sec, 10) || 0);
+        if (!lt.running) return base;
+        if (lt.is_stopwatch && lt.start_at_ms) {
+          // 시작 시각을 기준으로 계산하면 20초마다 오는 동기화 사이에도 정확히 이어진다
+          return Math.max(base, Math.floor((Date.now() - lt.start_at_ms) / 1000));
+        }
+        const updated = parseInt(lt.updated_at, 10) || 0;
+        // 재훈이 화면은 달리는 동안 20초마다 값을 보낸다. 2분 넘게 소식이 없으면 세지 않는다.
+        if (updated && Date.now() - updated > 120000) return base;
+        if (updated) return base + Math.max(0, Math.floor((Date.now() - updated) / 1000));
+        return base;
+      }
+
       function renderAdminLiveTimer() {
         const el = document.getElementById('adminLiveTimerText');
         if (!el || !isAdmin) return;
         const lt = state.live_timer || {};
-        const subjSec = Math.max(0, parseInt(lt.subject_sec, 10) || 0) + Math.max(0, parseInt(lt.run_sec, 10) || 0);
         if (lt.subject && (lt.running || (lt.updated_at && Date.now() - lt.updated_at < 6 * 3600000))) {
+          const sec = liveSubjectSecNow(lt);
+          const clock = fmtClock(sec);
           el.textContent = lt.running
-            ? `재훈이 타이머 · ${lt.subject} 공부 중 · 오늘 ${fmtMinutes(subjSec)}`
-            : `재훈이 타이머 · ${lt.subject} 잠깐 멈춤 · 오늘 ${fmtMinutes(subjSec)}`;
+            ? `재훈이 타이머 · ${lt.subject} 공부 중 · 오늘 ${clock} (${fmtMinutes(sec)})`
+            : `재훈이 타이머 · ${lt.subject} 잠깐 멈춤 · 오늘 ${clock} (${fmtMinutes(sec)})`;
           return;
         }
         if (lt.running && lt.is_stopwatch && lt.start_at_ms) {
           const sec = Math.max(0, Math.floor((Date.now() - lt.start_at_ms) / 1000));
-          const m = String(Math.floor(sec / 60)).padStart(2, '0');
-          const s = String(sec % 60).padStart(2, '0');
-          el.textContent = `재훈이 타이머 · ${lt.label || '과목 타이머'} · ${m}:${s}째 집중 중`;
+          el.textContent = `재훈이 타이머 · ${lt.label || '과목 타이머'} · ${fmtClock(sec)}째 집중 중`;
         } else if (lt.running && lt.end_at_ms) {
           const left = Math.max(0, Math.ceil((lt.end_at_ms - Date.now()) / 1000));
-          const m = String(Math.floor(left / 60)).padStart(2, '0');
-          const s = String(left % 60).padStart(2, '0');
           el.textContent = left > 0
-            ? `재훈이 타이머 · ${lt.label || '집중 중'} · ${m}:${s} 남음`
+            ? `재훈이 타이머 · ${lt.label || '집중 중'} · ${fmtClock(left)} 남음`
             : `재훈이 타이머 · ${lt.label || '집중'} 완료`;
         } else if (lt.remaining_sec > 0 && lt.updated_at && (Date.now() - lt.updated_at < 3600000)) {
-          const m = String(Math.floor(lt.remaining_sec / 60)).padStart(2, '0');
-          const s = String(lt.remaining_sec % 60).padStart(2, '0');
-          el.textContent = `재훈이 타이머 · ${lt.label || '대기 중'} (${m}:${s})`;
+          el.textContent = `재훈이 타이머 · ${lt.label || '대기 중'} (${fmtClock(lt.remaining_sec)})`;
         } else {
           el.textContent = '재훈이 타이머 · 지금은 쉬고 있어요';
         }
@@ -4725,12 +4825,46 @@
         if (timerMode === 'subject') pushLiveTimerState(false);
       });
 
+      // light 응답에는 사진 원문이 없으므로, 이미 받아 둔 사진은 그대로 이어 쓴다.
+      function carryPhotos(prev, next) {
+        const carry = (oldList, newList, key, flag) => {
+          const old = new Map((oldList || []).map(x => [x.id, x]));
+          (newList || []).forEach(x => {
+            if (x[key]) return;
+            if (flag && !x[flag]) return;   // 서버가 '사진 없음'이라고 했다
+            const before = old.get(x.id);
+            if (before && before[key]) x[key] = before[key];
+          });
+        };
+        carry(prev && prev.tasks, next.tasks, 'photo_data', 'has_photo');
+        carry(prev && prev.help_questions, next.help_questions, 'question_photo', 'has_question_photo');
+        carry(prev && prev.help_questions, next.help_questions, 'answer_photo', 'has_answer_photo');
+        return next;
+      }
+
       let hasSyncedOnce = false;
-      async function syncState() {
+      let hasFullState = false;   // 사진까지 받은 상태인지 (아니면 다음 확인은 전체 상태로 받는다)
+      let syncInFlight = false;
+      let syncQueued = false;
+
+      async function syncState(forceFull) {
+        // 확인 요청이 겹치지 않게 한다(서버·DB를 두들기지 않게). 겹치면 한 번만 미뤄 둔다.
+        if (syncInFlight) {
+          syncQueued = true;
+          return;
+        }
+        syncInFlight = true;
+        const useFull = Boolean(forceFull) || !hasFullState;
+        const controller = useFull ? null : new AbortController();
+        const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
         try {
-          const res = await fetch('api/state');
+          const res = await fetch(useFull ? 'api/state' : 'api/state?light=1', {
+            cache: 'no-store',
+            signal: controller ? controller.signal : undefined
+          });
           if (res.ok) {
-            const data = await res.json();
+            const raw = await res.json();
+            const data = useFull ? raw : carryPhotos(state, raw);
             if (hasSyncedOnce) {
               const prevAnswered = new Map(
                 (state.help_questions || [])
@@ -4772,11 +4906,21 @@
               }
             }
             hasSyncedOnce = true;
+            hasFullState = hasFullState || useFull;
             state = data;
+            cacheState(state);
             renderAll();
             renderAdminLiveTimer();
           }
-        } catch (e) {}
+        } catch (e) {
+        } finally {
+          if (timer) clearTimeout(timer);
+          syncInFlight = false;
+          if (syncQueued) {
+            syncQueued = false;
+            setTimeout(() => syncState(), 400);
+          }
+        }
       }
 
       document.addEventListener('visibilitychange', () => {
@@ -4794,11 +4938,14 @@
         else commitFocusSeconds();
       });
 
+      // 6초마다 가벼운 상태(사진 없이)만 받아 확인한다. 입력 중이거나 화면이 꺼져 있으면 쉰다.
       setInterval(() => {
-        if (document.visibilityState === 'visible') {
-          syncState();
-        }
-      }, 5000);
+        if (document.visibilityState !== 'visible') return;
+        const act = document.activeElement;
+        const typing = act && act.tagName && ['INPUT', 'TEXTAREA', 'SELECT'].includes(act.tagName);
+        if (typing) return;
+        syncState();
+      }, 6000);
 
       renderAll();
       updateTimerUI();

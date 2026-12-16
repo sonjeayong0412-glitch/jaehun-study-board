@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_DIR)
@@ -125,17 +126,19 @@ class SubjectStudyTimeTest(unittest.TestCase):
     # 7) 관리자 실시간 타이머 배너용 과목 정보가 저장된다
     def test_timer_sync_keeps_subject_fields(self):
         self.save(SUBJ_A, 25)
-        res = self.client.post(
-            "/api/timer/sync",
-            json={
-                "running": True,
-                "is_stopwatch": True,
-                "label": f"{SUBJ_A} 과목 타이머",
-                "subject": SUBJ_A,
-                "subject_sec": 25,
-                "run_sec": 12,
-            },
-        )
+        # 이 테스트는 동기화 저장만 확인한다(디스코드 알림은 다른 테스트에서 따로 확인)
+        with mock.patch.object(board, "notify_study_start", lambda *a, **k: False):
+            res = self.client.post(
+                "/api/timer/sync",
+                json={
+                    "running": True,
+                    "is_stopwatch": True,
+                    "label": f"{SUBJ_A} 과목 타이머",
+                    "subject": SUBJ_A,
+                    "subject_sec": 25,
+                    "run_sec": 12,
+                },
+            )
         self.assertEqual(res.status_code, 200)
         lt = self.client.get("/api/state").get_json()["live_timer"]
         self.assertTrue(lt["running"])
