@@ -225,6 +225,43 @@ class StudyStartNotifyTest(unittest.TestCase):
             res = self.sync("알림오류과목", running=True)
         self.assertEqual(res, {"ok": True, "notified": False})
 
+    # 7) 관리자 화면에서 누른 시작은 notify:false → live_timer는 저장하되 시작 알림은 보내지 않는다
+    def test_notify_false_saves_live_timer_without_notifying(self):
+        calls = []
+
+        def fake_send(content, photo_data_url="", components=None):
+            calls.append(content)
+            return True, "ok"
+
+        subj = "관리자시작과목"
+        with mock.patch.object(board, "send_discord_bot_message", fake_send), \
+             mock.patch.object(board, "discord_bot_configured", lambda: True), \
+             mock.patch.object(board, "STUDY_START_GLOBAL_GAP_SEC", 0):
+            self.client.post("/api/timer/sync", json={"running": False, "subject": subj, "is_stopwatch": True})
+            res = self.client.post(
+                "/api/timer/sync",
+                json={
+                    "running": True,
+                    "is_stopwatch": True,
+                    "subject": subj,
+                    "label": f"{subj} 과목 타이머",
+                    "subject_sec": 10,
+                    "run_sec": 0,
+                    "is_break": False,
+                    "notify": False,
+                },
+            )
+            self.assertEqual(res.status_code, 200, res.data)
+            self.assertFalse(res.get_json()["notified"])
+            self.assertEqual(calls, [])
+            # 이어서 notify 없이(기본값) 다른 과목을 시작하면 원래대로 알린다
+            self.assertTrue(self.sync("알림기본과목", running=True)["notified"])
+            self.assertEqual(len(calls), 1)
+
+        lt = self.client.get("/api/state").get_json()["live_timer"]
+        self.assertEqual(lt["subject"], "알림기본과목")
+        self.assertTrue(lt["running"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

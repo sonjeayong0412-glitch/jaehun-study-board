@@ -2593,10 +2593,12 @@ def api_timer_sync():
         prev_running = bool(prev_timer.get("running"))
         prev_subject = str(prev_timer.get("subject", "") or "")
         # 달리던 중 20초마다 오는 동기화가 아니라, '멈춤→시작' 또는 '다른 과목 시작'일 때만 알린다.
+        # 관리자 화면에서 직접 누른 시작은 notify=false로 와서 알림을 보내지 않는다.
         is_start = (
             payload["running"]
             and not payload["is_break"]
             and bool(subject)
+            and bool(body.get("notify", True))
             and (not prev_running or prev_subject != subject)
         )
         should_notify = False

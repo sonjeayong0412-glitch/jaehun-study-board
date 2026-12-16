@@ -3698,6 +3698,7 @@
         mergeSubjectTimes(state.subject_times, state.today_date || state.study_date);
         renderSubjectTimerChips();
         renderStudyTotal();
+        updateTimerUI();
         updateSmsLinks();
       }
 
@@ -4136,6 +4137,9 @@
       let subjectRunSec = 0;
       let resetArmed = false;
       let resetArmTimer = null;
+      // 이 기기에서 방금 올린 live_timer(서버 응답이 오기 전에 화면이 되돌아가지 않게 잠깐 유지)
+      let pendingLiveTimer = null;
+      let lastLiveKey = '';
 
       function fmtMinutes(sec) {
         const v = Math.max(0, Math.floor(sec || 0));
@@ -4160,9 +4164,53 @@
         return Math.max(0, subjectTimes[subj] || 0) + Math.max(0, subjectPendingSec[subj] || 0);
       }
 
+      // 이 기기에서 직접 잰 시간(저장된 값 + 보내는 중 + 이번 측정). live_timer로 올릴 때도 이 값을 쓴다.
       function subjectSecNow() {
         if (!selectedSubject) return 0;
         return subjectBaseSec(selectedSubject) + subjectRunSec;
+      }
+
+      function kstDateKeyFromMs(ms) {
+        const v = parseInt(ms, 10) || 0;
+        if (!v) return '';
+        return new Date(v + 9 * 3600 * 1000).toISOString().slice(0, 10);
+      }
+
+      // 서버 live_timer가 가리키는 과목(오늘 값일 때만). 초는 관리자 배너와 같은 liveSubjectSecNow로 계산한다.
+      function liveTimerInfo() {
+        const lt = state.live_timer || {};
+        if (!lt.subject) return null;
+        const updated = parseInt(lt.updated_at, 10) || 0;
+        if (!updated) return null;
+        const today = state.today_date || state.study_date || '';
+        // 어제 멈춘 값은 오늘 기록이 아니다(오늘 그 과목 기록이 없으면 00:00이 맞다)
+        if (today && kstDateKeyFromMs(updated) !== today) return null;
+        if (lt.running) {
+          return { subject: lt.subject, running: true, sec: Math.max(0, liveSubjectSecNow(lt)), updated };
+        }
+        if (Date.now() - updated < 6 * 3600000) {
+          return { subject: lt.subject, running: false, sec: Math.max(0, liveSubjectSecNow(lt)), updated };
+        }
+        return null;
+      }
+
+      // 이 기기에서 직접 켠 동안(timerInterval)은 로컬 주도로만 센다(서버 값과 이중으로 더하지 않게).
+      function remoteFollowInfo() {
+        if (timerInterval) return null;
+        const info = liveTimerInfo();
+        if (!info) return null;
+        if (!getTodaySubjects().includes(info.subject)) return null;
+        return info;
+      }
+
+      // 화면에 보여 줄 그 과목의 오늘 누적(초): 이 기기 로컬 측정값과 서버 live_timer 중 큰 쪽.
+      function subjectDisplaySec(subj) {
+        if (!subj) return 0;
+        const local = subjectBaseSec(subj) + (subj === selectedSubject ? subjectRunSec : 0);
+        if (timerInterval) return local;
+        const info = liveTimerInfo();
+        if (!info || info.subject !== subj) return local;
+        return Math.max(local, info.sec);
       }
 
       // 서버의 focus_today_sec(명시적으로 기록된 집중 시간). 과목 타이머 누적과 따로 더해 보여 준다.
@@ -4192,8 +4240,13 @@
       function renderStudyTotal() {
         const per = {};
         const names = new Set(Object.keys(subjectTimes).concat(Object.keys(subjectPendingSec)));
+        // 다른 기기에서 달리고 있는 과목은 서버 저장값이 아직 없어도 live_timer 값으로 포함한다
+        if (!timerInterval) {
+          const info = liveTimerInfo();
+          if (info && info.subject) names.add(info.subject);
+        }
         names.forEach(k => {
-          const v = subjectBaseSec(k) + (k === selectedSubject ? subjectRunSec : 0);
+          const v = subjectDisplaySec(k);
           if (v > 0) per[k] = v;
         });
         const subjectSum = Object.keys(per).reduce((sum, k) => sum + per[k], 0);
@@ -4272,7 +4325,7 @@
       }
 
       function subjectChipSec(subj) {
-        return subjectBaseSec(subj) + (subj === selectedSubject ? subjectRunSec : 0);
+        return subjectDisplaySec(subj);
       }
 
       function refreshSubjectLabels() {
@@ -4285,7 +4338,8 @@
           return;
         }
         labelEl.textContent = `${selectedSubject} 과목 타이머`;
-        if (timerInterval) {
+        const follow = remoteFollowInfo();
+        if (timerInterval || (follow && follow.running)) {
           subEl.textContent = `${selectedSubject} 집중 기록 중!`;
           return;
         }
@@ -4385,7 +4439,7 @@
       }
 
       function updateTimerUI() {
-        stopwatchSec = subjectSecNow();
+        stopwatchSec = subjectDisplaySec(selectedSubject);
         const displaySec = stopwatchSec;
         const digitsEl = document.getElementById('timerDigits');
         const digitsText = fmtClock(displaySec);
@@ -4404,23 +4458,26 @@
           chipTime.textContent = fmtMinutes(stopwatchSec);
         }
 
+        // 다른 기기에서 켠 타이머를 따라가는 중이면 버튼·상태도 기록 중으로 보여 준다
+        const follow = remoteFollowInfo();
+        const runningNow = Boolean(timerInterval) || Boolean(follow && follow.running);
         const startBtn = document.getElementById('timerStartBtn');
         if (startBtn) {
-          startBtn.textContent = timerInterval
+          startBtn.textContent = runningNow
             ? '일시정지'
             : (stopwatchSec > 0 ? '이어서 시작' : '시작하기');
         }
         const pill = document.getElementById('timerStatusPill');
         if (pill) {
-          pill.textContent = timerInterval
+          pill.textContent = runningNow
             ? '기록 중'
             : (stopwatchSec > 0 ? '오늘 누적' : '준비됨');
         }
         renderStudyTotal();
       }
 
+      // 서버 live_timer를 올린다. 관리자 화면에서 직접 누른 시작은 재훈이의 디스코드 시작 알림을 보내지 않게 notify:false로 보낸다.
       function pushLiveTimerState(running) {
-        if (isAdmin) return;
         const label = document.getElementById('timerFocusLabel').textContent || '과목 타이머';
         const payload = {
           running: Boolean(running),
@@ -4432,8 +4489,29 @@
           is_break: false,
           subject: selectedSubject || '',
           subject_sec: subjectBaseSec(selectedSubject),
-          run_sec: subjectRunSec
+          run_sec: subjectRunSec,
+          notify: !isAdmin
         };
+        const nowMs = Date.now();
+        // 다음 동기화 응답이 오기 전까지 서버에 보낸 값을 그대로 화면에 쓴다(되돌아감 방지)
+        pendingLiveTimer = {
+          at: nowMs,
+          timer: {
+            running: payload.running,
+            end_at_ms: 0,
+            start_at_ms: payload.start_at_ms,
+            remaining_sec: payload.remaining_sec,
+            total_sec: 0,
+            label: payload.label,
+            is_break: false,
+            is_stopwatch: true,
+            subject: payload.subject,
+            subject_sec: payload.subject_sec,
+            run_sec: payload.run_sec,
+            updated_at: nowMs
+          }
+        };
+        state.live_timer = pendingLiveTimer.timer;
         fetch('api/timer/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -4482,7 +4560,70 @@
           el.textContent = '재훈이 타이머 · 지금은 쉬고 있어요';
         }
       }
-      setInterval(renderAdminLiveTimer, 1000);
+      // 서버 live_timer가 바뀌면 카드의 선택 과목을 그 과목으로 맞춘다.
+      // 달리는 동안은 항상, 멈춘 값은 새로 바뀌었을 때만 — 칩을 직접 눌러 다른 과목을 보는 중이면 방해하지 않는다.
+      function applyRemoteLiveSelection() {
+        const info = remoteFollowInfo();
+        if (!info) return;
+        const key = `${info.subject}:${info.running ? 1 : 0}:${info.updated}`;
+        const changed = key !== lastLiveKey;
+        lastLiveKey = key;
+        if (selectedSubject === info.subject) return;
+        if (info.running || changed) {
+          selectedSubject = info.subject;
+          subjectRunSec = 0;
+          renderSubjectTimerChips();
+          updateTimerUI();
+        }
+      }
+
+      // 다른 기기에서 켠 타이머를 이 기기에서 멈춘다: 지금 초까지 저장하고 서버 live_timer를 멈춤으로 올린다.
+      async function stopRemoteTimer() {
+        const info = remoteFollowInfo();
+        if (!info || !info.subject) return;
+        const subj = info.subject;
+        if (selectedSubject !== subj) {
+          selectedSubject = subj;
+          renderSubjectTimerChips();
+        }
+        subjectRunSec = 0;
+        const secNow = Math.max(0, Math.floor(info.sec || 0));
+        const delta = Math.max(0, secNow - subjectBaseSec(subj));
+        if (delta > 0) {
+          subjectPendingSec[subj] = Math.max(0, subjectPendingSec[subj] || 0) + delta;
+          renderStudyTotal();
+          try {
+            const res = await fetch('api/timer/subject_save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ subject: subj, seconds: delta, date: subjectTimesDate || state.today_date || '' })
+            });
+            const data = res.ok ? await res.json() : null;
+            if (data && data.subject_times) {
+              mergeSubjectTimes(data.subject_times, data.study_date || data.today_date);
+            }
+          } catch (e) {}
+          const left = Math.max(0, (subjectPendingSec[subj] || 0) - delta);
+          if (left > 0) subjectPendingSec[subj] = left;
+          else delete subjectPendingSec[subj];
+        }
+        pushLiveTimerState(false);
+        refreshSubjectLabels();
+        updateTimerUI();
+      }
+
+      function tickLiveTimers() {
+        applyRemoteLiveSelection();
+        if (!timerInterval) {
+          const info = remoteFollowInfo();
+          if (info) {
+            if (info.running) renderSubjectTimerChips();   // 과목 칩 시간도 매초 같이 올라간다
+            updateTimerUI();
+          }
+        }
+        renderAdminLiveTimer();
+      }
+      setInterval(tickLiveTimers, 1000);
 
       function startTimer() {
         if (timerInterval) return;
@@ -4533,6 +4674,11 @@
           refreshSubjectLabels();
           document.getElementById('timerSub').textContent = '잠깐 쉬는 중';
           updateTimerUI();
+          return;
+        }
+        const follow = remoteFollowInfo();
+        if (follow && follow.running) {
+          stopRemoteTimer();
           return;
         }
         startTimer();
@@ -4678,8 +4824,19 @@
             hasSyncedOnce = true;
             hasFullState = hasFullState || useFull;
             state = data;
+            // 방금 이 기기에서 올린 live_timer가 아직 서버 응답에 반영되지 않았으면 보낸 값을 유지한다
+            if (pendingLiveTimer) {
+              const srvAt = parseInt((data.live_timer || {}).updated_at, 10) || 0;
+              if (Date.now() - pendingLiveTimer.at > 15000 || srvAt >= pendingLiveTimer.at - 3000) {
+                pendingLiveTimer = null;
+              } else {
+                state.live_timer = pendingLiveTimer.timer;
+              }
+            }
             cacheState(state);
             renderAll();
+            applyRemoteLiveSelection();
+            updateTimerUI();
             renderAdminLiveTimer();
           }
         } catch (e) {
