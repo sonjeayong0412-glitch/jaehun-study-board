@@ -1162,6 +1162,22 @@ def _index_html():
     return _INDEX_HTML_CACHE["html"], mtime
 
 
+from werkzeug.exceptions import HTTPException
+
+
+@app.errorhandler(Exception)
+def _json_error(exc):
+    """오류를 HTML 대신 JSON으로 돌려주고, ?debug=1 이면 원인(traceback)까지 보여 준다."""
+    if isinstance(exc, HTTPException):
+        return exc
+    app.logger.exception("unhandled error on %s", request.path)
+    payload = {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"[:500]}
+    if request.args.get("debug") == "1":
+        import traceback
+        payload["trace"] = traceback.format_exc()[-4000:]
+    return jsonify(payload), 500
+
+
 @app.get("/")
 def home():
     html, mtime = _index_html()
