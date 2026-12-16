@@ -1173,7 +1173,8 @@ def _json_error(exc):
         return exc
     app.logger.exception("unhandled error on %s", request.path)
     payload = {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"[:500]}
-    if request.args.get("debug") == "1":
+    # 원인(traceback)은 형이 비밀번호를 넣었을 때만 보여 준다(외부에 서버 정보가 새지 않게)
+    if request.args.get("debug") == "1" and request.headers.get("X-Admin-Pin", "") == ADMIN_PIN:
         import traceback
         payload["trace"] = traceback.format_exc()[-4000:]
     return jsonify(payload), 500
