@@ -1,0 +1,45 @@
+name: keepalive
+
+# Render 무료 플랜 Web Service는 15분 동안 요청이 없으면 잠들고, 깨어나는 데 10~50초 걸린다.
+# 그동안 재훈이 화면이 안 열리므로 GitHub Actions가 10분마다 /ping을 때려 재우지 않는다.
+# 10분 주기인 이유: 15분 슬립보다 짧으면 효과는 같고, 비공개 저장소의 GitHub Actions
+# 무료 한도(월 2,000분)를 넘기지 않는다(5분 주기는 월 3,240분쯤으로 한도를 넘긴다).
+#
+# 왜 밤에는 안 도는가:
+#   Render 무료 플랜은 인스턴스 시간이 월 750시간뿐이다. 오후 4시~새벽 1시
+#   (하루 9시간, 월 270시간쯤)만 깨운다. 형이 밤 11시~12시에 다음 날 할 일을 등록해서
+#   자정을 넘길 수 있어 새벽 1시(KST)까지 덮는다. 나머지 시간에는 서버가 자고 있다.
+#
+# GitHub의 cron은 UTC 기준이다. KST = UTC+9 이므로
+#   15:50 KST = 06:50 UTC  → 16시에 처음 열 때 콜드 스타트를 피하는 예열 핑 1회
+#   16:00~00:59 KST = 07:00~15:59 UTC → 10분마다
+
+on:
+  schedule:
+    - cron: "50 6 * * *"      # KST 15:50 예열 1회
+    - cron: "*/10 7-15 * * *" # KST 16:00~00:59 10분마다
+  workflow_dispatch: {}
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 재훈이 보드 서버 깨우기 (/ping)
+        run: |
+          set -u
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            --max-time 60 --retry 2 --retry-delay 10 --retry-all-errors \
+            https://jaehun-study-board.onrender.com/ping || echo 000)
+          echo "HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::/ping 이 200이 아니에요 (HTTP $code). Render 대시보드에서 서비스를 확인해 주세요."
+            exit 1
+          fi
