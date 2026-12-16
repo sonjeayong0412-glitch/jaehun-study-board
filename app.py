@@ -1467,7 +1467,9 @@ def api_edit_task(task_id):
     if not title:
         return jsonify(ok=False, error="할 일 내용을 입력해 주세요."), 400
     subject = str(body.get("subject", "기타")).strip() or "기타"
-    minutes = max(1, min(180, int(body.get("minutes", 20) or 20)))
+    # 할 일별 시간(minutes)은 화면에서 사라졌다. 보내지 않으면 저장된 값을 그대로 둔다.
+    minutes_raw = body.get("minutes")
+    minutes = max(1, min(180, int(minutes_raw))) if minutes_raw not in (None, "") else None
     question = str(body.get("question", "")).strip()[:100]
     completion_mode = "vocab" if body.get("completion_mode") == "vocab" else "question"
     vocab_list = str(body.get("vocab_list", "")).strip()[:3000]
@@ -1476,6 +1478,9 @@ def api_edit_task(task_id):
     conn = get_db()
     try:
         init_db(conn)
+        if minutes is None:
+            row = conn.execute("SELECT minutes FROM tasks WHERE id = ?", (task_id,)).fetchone()
+            minutes = int(row["minutes"] or 20) if row else 20
         conn.execute(
             "UPDATE tasks SET subject = ?, title = ?, minutes = ?, question = ?, target_date = ?, completion_mode = ?, vocab_list = ? WHERE id = ?",
             (subject, title, minutes, question, target_date, completion_mode, vocab_list, task_id),
