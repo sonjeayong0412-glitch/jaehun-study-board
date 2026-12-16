@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import os
 import random
@@ -38,6 +39,9 @@ DISCORD_API_BASE = "https://discord.com/api/v10"
 DISCORD_USER_AGENT = "DiscordBot (https://github.com/sonjeayong0412-glitch/jaehun-study-board, 1.0)"
 DISCORD_REPLY_BUTTON_LABEL = "💬 답장하기"
 DISCORD_MODAL_TITLE = "재훈이 질문에 답장하기"
+PHOTO_DATA_MAX_LEN = 450000  # data URL 문자열 길이 상한 (다른 사진과 같은 기준)
+DISCORD_ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024  # 모달로 올라온 풀이 사진 다운로드 상한
+PHOTO_MAX_SIDE = 1000  # 보드에 저장할 때 긴 변 기준 리사이즈 크기(px)
 
 
 def discord_bot_token():
@@ -318,6 +322,7 @@ def init_db(conn):
                 "ALTER TABLE routine_tasks ADD COLUMN IF NOT EXISTS completion_mode TEXT NOT NULL DEFAULT 'question'",
                 "ALTER TABLE routine_tasks ADD COLUMN IF NOT EXISTS vocab_list TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE task_history ADD COLUMN IF NOT EXISTS photo_data TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE help_questions ADD COLUMN IF NOT EXISTS answer_photo TEXT NOT NULL DEFAULT ''",
             ):
                 conn.execute(col_sql)
             conn.commit()
@@ -333,6 +338,7 @@ def init_db(conn):
                 "ALTER TABLE routine_tasks ADD COLUMN completion_mode TEXT NOT NULL DEFAULT 'question'",
                 "ALTER TABLE routine_tasks ADD COLUMN vocab_list TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE task_history ADD COLUMN photo_data TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE help_questions ADD COLUMN answer_photo TEXT NOT NULL DEFAULT ''",
             ):
                 try:
                     conn.execute(col_sql)
@@ -783,7 +789,12 @@ def ephemeral_message(text):
 
 
 def build_reply_modal(qid):
-    """💬 답장하기 버튼을 눌렀을 때 띄우는 답변 입력 모달(type 9)."""
+    """💬 답장하기 버튼을 눌렀을 때 띄우는 답변 입력 모달(type 9).
+
+    Discord 모달에서는 입력 요소를 Label(type 18) 안에 넣는다(예전 ActionRow 방식은 폐기됨).
+    답변 글과 풀이 사진(type 19, File Upload) 중 하나만으로도 답할 수 있게 둘 다 필수를 끈다.
+    File Upload는 Label 안에 넣을 때만 쓸 수 있다.
+    """
     return {
         "type": 9,
         "data": {
@@ -791,36 +802,181 @@ def build_reply_modal(qid):
             "title": DISCORD_MODAL_TITLE[:45],
             "components": [
                 {
-                    "type": 1,
-                    "components": [
-                        {
-                            "type": 4,
-                            "custom_id": "answer_text",
-                            "style": 2,
-                            "label": "답변 내용",
-                            "placeholder": "재훈이에게 보낼 설명을 적어 주세요",
-                            "required": True,
-                            "max_length": 1000,
-                        }
-                    ],
-                }
+                    "type": 18,
+                    "label": "답변 내용",
+                    "description": "재훈이에게 보낼 설명 (사진만 보낼 땐 비워도 돼요)",
+                    "component": {
+                        "type": 4,
+                        "custom_id": "answer_text",
+                        "style": 2,
+                        "placeholder": "재훈이에게 보낼 설명을 적어 주세요",
+                        "required": False,
+                        "max_length": 1000,
+                    },
+                },
+                {
+                    "type": 18,
+                    "label": "풀이 사진 (선택)",
+                    "description": "직접 푼 풀이를 사진 한 장으로 찍어 올려 주세요",
+                    "component": {
+                        "type": 19,
+                        "custom_id": "answer_photo",
+                        "file_types": ["image"],
+                        "min_values": 0,
+                        "max_values": 1,
+                        "required": False,
+                    },
+                },
             ],
         },
     }
 
 
-def extract_modal_text(components, target_custom_id):
+def _iter_modal_inputs(components):
+    """모달 제출의 components에서 입력 요소를 꺼낸다.
+
+    새 형식: [{"type": 18(Label), "component": {...}}]
+    예전 형식: [{"type": 1(ActionRow), "components": [{...}]}]
+    """
     for row in components or []:
         if not isinstance(row, dict):
             continue
+        nested = row.get("component")
+        if isinstance(nested, dict):
+            yield nested
         for comp in row.get("components") or []:
-            if isinstance(comp, dict) and str(comp.get("custom_id", "")) == target_custom_id:
-                return str(comp.get("value", "") or "")
+            if isinstance(comp, dict):
+                yield comp
+
+
+def extract_modal_component(components, target_custom_id):
+    for comp in _iter_modal_inputs(components):
+        if str(comp.get("custom_id", "")) == target_custom_id:
+            return comp
+    return None
+
+
+def extract_modal_text(components, target_custom_id):
+    comp = extract_modal_component(components, target_custom_id)
+    if not comp:
+        return ""
+    return str(comp.get("value", "") or "")
+
+
+def extract_modal_attachment_ids(components, target_custom_id):
+    """File Upload(type 19) 컴포넌트의 values(첨부 ID 목록)를 꺼낸다."""
+    comp = extract_modal_component(components, target_custom_id)
+    if not comp:
+        return []
+    values = comp.get("values")
+    if not isinstance(values, list):
+        return []
+    return [str(v) for v in values if str(v or "").strip()]
+
+
+def _sniff_image_mime(raw):
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if raw[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
     return ""
 
 
-def save_discord_answer(qid, answer_text):
-    """모달로 받은 답변을 help_questions에 저장합니다. 질문이 없으면 None."""
+def optimize_answer_photo(image_bytes, max_side=PHOTO_MAX_SIDE, max_data_len=PHOTO_DATA_MAX_LEN):
+    """풀이 사진 바이트를 보드에 저장할 JPEG data URL로 줄인다. 저장할 수 없으면 "".
+
+    Discord 사진은 휴대폰 카메라 원본이라 몇 MB씩 되므로, 보드 응답(/api/state)이 커지지 않게
+    긴 변 max_side 이하로 줄이고 JPEG로 다시 저장한다. Pillow가 없으면 원본이 한도 안일 때만 그대로 쓴다.
+    """
+    if not image_bytes:
+        return ""
+    try:
+        from PIL import Image, ImageOps
+    except Exception:
+        Image = None
+        ImageOps = None
+    if Image is not None:
+        try:
+            img = Image.open(io.BytesIO(image_bytes))
+            try:
+                img.seek(0)
+            except Exception:
+                pass
+            if ImageOps is not None:
+                try:
+                    img = ImageOps.exif_transpose(img)
+                except Exception:
+                    pass
+            if img.mode in ("RGBA", "LA", "P"):
+                rgba = img.convert("RGBA")
+                bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                bg.paste(rgba, mask=rgba.split()[-1])
+                img = bg
+            else:
+                img = img.convert("RGB")
+            plan = ((max_side, 80), (max_side, 72), (800, 68), (640, 58))
+            for side, quality in plan:
+                w, h = img.size
+                if w > side or h > side:
+                    if w >= h:
+                        h = max(1, round(h * side / w))
+                        w = side
+                    else:
+                        w = max(1, round(w * side / h))
+                        h = side
+                    resized = img.resize((w, h), Image.LANCZOS)
+                else:
+                    resized = img
+                buf = io.BytesIO()
+                resized.save(buf, format="JPEG", quality=quality, optimize=True)
+                data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                if len(data_url) <= max_data_len:
+                    return data_url
+            return ""
+        except Exception:
+            pass
+    mime = _sniff_image_mime(image_bytes)
+    if not mime:
+        return ""
+    data_url = f"data:{mime};base64," + base64.b64encode(image_bytes).decode("ascii")
+    if len(data_url) > max_data_len:
+        return ""
+    return data_url
+
+
+def download_discord_attachment(attachment, timeout=5.0):
+    """모달로 올라온 디스코드 첨부를 내려받아 저장용 data URL로 바꾼다.
+
+    모달 첨부의 CDN URL(ephemeral-attachments)은 곧 만료되므로 반드시 지금 서버에 저장해야 한다.
+    """
+    if not isinstance(attachment, dict):
+        return ""
+    url = str(attachment.get("url") or attachment.get("proxy_url") or "")
+    if not url.startswith("https://"):
+        return ""
+    content_type = str(attachment.get("content_type") or "")
+    if content_type and not content_type.startswith("image/"):
+        return ""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": DISCORD_USER_AGENT})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read(DISCORD_ATTACHMENT_MAX_BYTES + 1)
+    except Exception as e:
+        app.logger.warning("discord attachment download failed: %s", e)
+        return ""
+    if not raw or len(raw) > DISCORD_ATTACHMENT_MAX_BYTES:
+        return ""
+    return optimize_answer_photo(raw)
+
+
+def save_discord_answer(qid, answer_text, answer_photo=""):
+    """모달로 받은 답변(글·풀이 사진)을 help_questions에 저장한다. 질문이 없으면 None."""
+    if len(answer_photo) > PHOTO_DATA_MAX_LEN or (answer_photo and not answer_photo.startswith("data:image/")):
+        answer_photo = ""
     conn = get_db()
     try:
         init_db(conn)
@@ -829,8 +985,8 @@ def save_discord_answer(qid, answer_text):
             return None
         answered_at = now_kst().strftime("%Y-%m-%d %H:%M")
         conn.execute(
-            "UPDATE help_questions SET answer_text = ?, status = 'answered', answered_at = ? WHERE id = ?",
-            (answer_text, answered_at, qid),
+            "UPDATE help_questions SET answer_text = ?, answer_photo = ?, status = 'answered', answered_at = ? WHERE id = ?",
+            (answer_text, answer_photo, answered_at, qid),
         )
         conn.commit()
         return answered_at
@@ -2202,16 +2358,39 @@ def api_discord_interactions():
     if interaction_type == 5:  # MODAL_SUBMIT (답변 입력 완료)
         if custom_id.startswith("modal_q:"):
             qid = custom_id.split(":", 1)[1].strip()
-            answer_text = extract_modal_text(data.get("components") or [], "answer_text").strip()
+            components = data.get("components") or []
+            answer_text = extract_modal_text(components, "answer_text").strip()[:2000]
+            attachment_ids = extract_modal_attachment_ids(components, "answer_photo")
             if not qid:
                 return jsonify(ephemeral_message("질문 번호를 찾지 못했어요."))
-            if not answer_text:
-                return jsonify(ephemeral_message("답변 내용을 적어 주세요."))
-            answer_text = answer_text[:2000]
-            if save_discord_answer(qid, answer_text) is None:
+            if not answer_text and not attachment_ids:
+                return jsonify(ephemeral_message("답변 내용을 적거나 풀이 사진을 올려 주세요."))
+
+            answer_photo = ""
+            photo_failed = False
+            if attachment_ids:
+                resolved = data.get("resolved")
+                if not isinstance(resolved, dict):
+                    resolved = payload.get("resolved")
+                attachments = resolved.get("attachments") if isinstance(resolved, dict) else None
+                attachment = attachments.get(attachment_ids[0]) if isinstance(attachments, dict) else None
+                answer_photo = download_discord_attachment(attachment)
+                photo_failed = not answer_photo
+                if photo_failed and not answer_text:
+                    return jsonify(ephemeral_message("풀이 사진을 불러오지 못했어요. 잠시 뒤 다시 올려 주세요."))
+
+            if save_discord_answer(qid, answer_text, answer_photo) is None:
                 return jsonify(ephemeral_message("질문을 찾지 못했어요. 보드에서 질문을 다시 확인해 주세요."))
-            quoted = answer_text.replace("\r\n", "\n").replace("\n", "\n> ")
-            return jsonify({"type": 4, "data": {"content": f"✅ **형 답변 등록 완료!**\n> {quoted}"[:1900]}})
+            if answer_text:
+                quoted = answer_text.replace("\r\n", "\n").replace("\n", "\n> ")
+                content = f"✅ **형 답변 등록 완료!**\n> {quoted}"
+            else:
+                content = "✅ **형 답변 등록 완료!** (풀이 사진으로 답했어요)"
+            if answer_photo:
+                content += "\n🖼️ 풀이 사진도 함께 저장했어요."
+            elif photo_failed:
+                content += "\n⚠️ 풀이 사진은 저장하지 못했어요."
+            return jsonify({"type": 4, "data": {"content": content[:1900]}})
         return jsonify(ephemeral_message("이 답변은 저장할 수 없어요."))
 
     return jsonify({"error": f"unsupported interaction type: {interaction_type}"}), 400
