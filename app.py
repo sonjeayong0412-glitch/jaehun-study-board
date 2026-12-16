@@ -105,11 +105,12 @@ PG_HEALTHCHECK_IDLE_SEC = 30  # 이 시간 안에 쓴 연결은 살아 있다고
 
 
 def _pg_connect():
+    # Neon의 풀러는 시작 옵션(options=...)을 거부한다(예: statement_timeout).
+    # 연결 시간만 제한하고, 오래 걸리는 쿼리는 DB 쪽 기본값에 맡긴다.
     return psycopg2.connect(
         DATABASE_URL,
         cursor_factory=RealDictCursor,
         connect_timeout=10,
-        options="-c statement_timeout=8000",
     )
 
 
