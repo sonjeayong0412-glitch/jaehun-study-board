@@ -634,7 +634,7 @@ def read_board(conn, light=False):
     meta = {r["key"]: r["value"] for r in by_key["meta"]}
     focus_sec = int(meta.get(f"focus_sec_{t_key}", "0") or "0")
 
-    # 과목별 오늘 공부 시간(초). 과목 타이머가 저장한 값이며, 뽀모도로·할 일 완료 기록(focus_sec)과 따로 쌓인다.
+    # 과목별 오늘 공부 시간(초). 과목 타이머가 저장한 값이며, 명시적 집중 기록(focus_sec)과 따로 쌓인다.
     subject_times = {}
     for r in by_key["subject_times"]:
         subj_name = (r["subject"] or "").strip()
@@ -1509,9 +1509,11 @@ def api_complete_task(task_id):
             return jsonify(ok=False, error="할 일을 찾지 못했어요."), 404
 
         if not row["done"]:
+            # 할 일 완료만으로는 공부 시간을 더하지 않는다. 과목 타이머로 잰 시간만 집계한다.
+            # (명시적으로 add_focus_sec를 보내는 예전 호출만 그 값을 더한다)
             add_sec = body.get("add_focus_sec")
             if add_sec is None:
-                add_sec = int(row["minutes"] or 20) * 60
+                add_sec = 0
             else:
                 add_sec = max(0, min(14400, int(add_sec)))
 

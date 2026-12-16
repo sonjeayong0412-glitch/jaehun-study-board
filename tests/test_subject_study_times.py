@@ -180,6 +180,41 @@ class SubjectStudyTimeTest(unittest.TestCase):
         for marker in ("studyTotalText", "studyTotalBreakdown", "subjectRow", "api/timer/subject_save"):
             self.assertIn(marker, html)
 
+    # 11) 할 일 완료만으로는 focus가 늘지 않는다(과목 타이머 시간만 집계).
+    #     add_focus_sec를 명시로 보낸 예전 호출만 그 값만큼 더한다.
+    def test_complete_task_adds_no_focus_by_default(self):
+        res = self.client.post(
+            "/api/tasks",
+            json={"subject": SUBJ_A, "title": "완료 집중 검증", "question": "어땠어?"},
+            headers=ADMIN_HEADERS,
+        )
+        self.assertEqual(res.status_code, 200, res.data)
+        task_id = res.get_json()["tasks"][-1]["id"]
+        before = self.client.get("/api/state").get_json()
+
+        res = self.client.post(f"/api/tasks/{task_id}/complete", json={"memo": "다 했어요"})
+        self.assertEqual(res.status_code, 200, res.data)
+        after = res.get_json()
+        done_task = next(t for t in after["tasks"] if t["id"] == task_id)
+        self.assertTrue(done_task["done"])
+        self.assertEqual(after["focus_today_sec"], before["focus_today_sec"])
+        self.assertEqual(after["study_total_sec"], before["study_total_sec"])
+
+        # 명시적으로 add_focus_sec를 보내면 그 값만큼만 늘어난다
+        res = self.client.post(
+            "/api/tasks",
+            json={"subject": SUBJ_A, "title": "명시 집중 검증", "question": "어땠어?"},
+            headers=ADMIN_HEADERS,
+        )
+        task2 = res.get_json()["tasks"][-1]["id"]
+        res = self.client.post(
+            f"/api/tasks/{task2}/complete", json={"memo": "다 했어요", "add_focus_sec": 45}
+        )
+        self.assertEqual(res.status_code, 200, res.data)
+        data = res.get_json()
+        self.assertEqual(data["focus_today_sec"], before["focus_today_sec"] + 45)
+        self.assertEqual(data["study_total_sec"], data["subject_total_sec"] + data["focus_today_sec"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

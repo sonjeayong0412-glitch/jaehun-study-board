@@ -63,6 +63,6 @@ python app.py
 
 - `POST /api/timer/subject_save` — `{subject, seconds, date}`: 이번에 잰 초만 더하기
 - `POST /api/timer/subject_reset` — `{subject}`: 초기화를 두 번 누르면 그 과목의 오늘 기록을 지움
-- `/api/state` 응답: `subject_times`(과목→초), `subject_total_sec`, `study_total_sec`(= 과목별 합계 + 뽀모도로), `study_date`
-- 뽀모도로·할 일 완료 집중은 기존처럼 `focus_sec_{날짜}`(`focus_today_sec`)에 쌓이고, 총시간은 둘을 더한 값입니다.
+- `/api/state` 응답: `subject_times`(과목→초), `subject_total_sec`, `study_total_sec`(= 과목별 합계 + 명시적 집중 기록), `study_date`
+- 할 일 완료만으로는 공부 시간이 더해지지 않습니다. 과목 타이머로 잰 시간만 `subject_study_times`에 쌓입니다. `focus_sec_{날짜}`(`focus_today_sec`)는 명시적으로 집중 시간을 보낸 경우에만 늘어납니다.
 - 자정이 지나면 `study_date`가 바뀌며 오늘 기록이 새로 시작합니다. 전체 백업(JSON, version 3)에 `subject_study_times`가 들어갑니다.

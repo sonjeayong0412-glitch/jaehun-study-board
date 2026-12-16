@@ -1820,7 +1820,7 @@
   <div id="uncompleteModal" class="modal-backdrop hidden">
     <div class="modal-box">
       <h3 class="modal-title">완료 취소</h3>
-      <p id="uncompleteDesc" class="modal-desc">완료를 취소할까요? 적립된 오늘 집중 시간도 함께 차감돼요.</p>
+      <p id="uncompleteDesc" class="modal-desc">완료를 취소할까요? 타이머로 잰 시간은 그대로 남아요.</p>
       <div class="modal-actions">
         <button id="uncompleteNoBtn" class="mini-btn" type="button">아니요</button>
         <button id="uncompleteYesBtn" class="primary-btn" style="background: var(--red); border-bottom-color: rgba(0,0,0,0.18);" type="button">네, 취소할게요</button>
@@ -2620,7 +2620,7 @@
           });
         }
         document.getElementById('streakBadge').textContent = `연속 ${state.streak_days || 0}일째`;
-        // 오늘 공부 총시간은 renderStudyTotal()이 그린다 (과목별 누적 + 할 일 완료 기록)
+        // 오늘 공부 총시간은 renderStudyTotal()이 그린다 (과목 타이머 누적 중심)
 
         const cheer = state.cheer_msg || '재훈아 오늘도 화이팅! 다 끝내면 형이 도장 꾹 찍어 줄게 👍';
         document.getElementById('cheerDisplay').textContent = cheer;
@@ -3162,7 +3162,7 @@
             return;
           }
           pendingUncompleteTask = task;
-          document.getElementById('uncompleteDesc').textContent = `"${task.title}" 완료를 취소할까요? 적립된 집중 시간도 함께 차감돼요.`;
+          document.getElementById('uncompleteDesc').textContent = `"${task.title}" 완료를 취소할까요? 타이머로 잰 시간은 그대로 남아요.`;
           document.getElementById('uncompleteModal').classList.remove('hidden');
         }
       }
@@ -4165,7 +4165,7 @@
         return subjectBaseSec(selectedSubject) + subjectRunSec;
       }
 
-      // 할 일을 완료할 때 쌓이는 집중 시간(예전 뽀모도로·할 일 완료 기록). 오늘 총시간에 함께 보여 준다.
+      // 서버의 focus_today_sec(명시적으로 기록된 집중 시간). 과목 타이머 누적과 따로 더해 보여 준다.
       function taskFocusSecNow() {
         return Math.max(0, parseInt(state.focus_today_sec, 10) || 0);
       }
@@ -4188,7 +4188,7 @@
         subjectTimes = next;
       }
 
-      // 오늘 공부 총시간: 과목별 누적 + 이번 측정 + 할 일 완료 기록
+      // 오늘 공부 총시간: 과목별 누적 + 이번 측정 + 명시적 집중 기록(보통 0)
       function renderStudyTotal() {
         const per = {};
         const names = new Set(Object.keys(subjectTimes).concat(Object.keys(subjectPendingSec)));
@@ -4215,7 +4215,7 @@
             .sort((a, b) => per[b] - per[a])
             .map(k => `${k} ${fmtMinutes(per[k])}`);
           const doneSec = taskFocusSecNow();
-          if (doneSec > 0) parts.push(`할 일 완료 ${fmtMinutes(doneSec)}`);
+          if (doneSec > 0) parts.push(`타이머 집중 ${fmtMinutes(doneSec)}`);
           const bdText = parts.length ? parts.join(' · ') : '과목 타이머를 켜면 여기에 차곡차곡 쌓여요';
           if (bdEl.textContent !== bdText) bdEl.textContent = bdText;
         }
