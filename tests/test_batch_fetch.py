@@ -1,7 +1,7 @@
 """PostgreSQL 묶음 조회(batch_fetch) 경로 테스트.
 
-Neon까지 왕복을 줄이려고 여러 SELECT를 한 번에 보내는 부분을, 실제 DB 없이
-psycopg2와 비슷하게 동작하는 가짜 연결로 확인한다.
+Neon까지 왕복을 줄이려고 여러 SELECT를 UNION ALL 한 방으로 보내는 부분을,
+실제 DB 없이 psycopg2와 비슷하게 동작하는 가짜 연결로 확인한다.
 """
 
 import os
@@ -30,9 +30,7 @@ class FakeResult:
 class FakeCursor:
     def __init__(self, conn):
         self.conn = conn
-        self.description = None
-        self._sets = []
-        self._idx = 0
+        self._rows = []
 
     def mogrify(self, sql, params=None):
         # 진짜 psycopg2처럼 값은 SQL 안에 인용해 넣는다는 것만 흉내 낸다
@@ -43,22 +41,12 @@ class FakeCursor:
 
     def execute(self, sql, params=None):
         self.conn.executed.append(sql)
-        if self.conn.raise_on_multi and ";\n" in sql:
+        if self.conn.raise_on_batch and " UNION ALL " in sql:
             raise RuntimeError("server closed the connection unexpectedly")
-        self._sets = self.conn.results
-        self._idx = 0
-        self.description = [("x",)] if self._sets else None
+        self._rows = self.conn.single_results.get(sql, []) if sql in self.conn.single_results else self.conn.batch_rows
 
     def fetchall(self):
-        return self._sets[self._idx]
-
-    def nextset(self):
-        self._idx += 1
-        if self._idx >= len(self._sets):
-            self.description = None
-            return None
-        self.description = [("x",)]
-        return True
+        return self._rows
 
     def close(self):
         pass
@@ -73,10 +61,10 @@ class FakeCursor:
 class FakeConn:
     is_pg = True
 
-    def __init__(self, results=None, single_results=None, raise_on_multi=False):
-        self.results = results or []
+    def __init__(self, batch_rows=None, single_results=None, raise_on_batch=False):
+        self.batch_rows = batch_rows or []
         self.single_results = single_results or {}
-        self.raise_on_multi = raise_on_multi
+        self.raise_on_batch = raise_on_batch
         self.executed = []
         self.rolled_back = False
 
@@ -103,8 +91,13 @@ def conn_batch(conn, queries):
 
 
 class BatchFetchTest(unittest.TestCase):
-    def test_multiple_queries_are_one_round_trip_and_keep_order(self):
-        conn = FakeConn(results=[[{"a": 1}, {"a": 2}], [{"b": 3}], []])
+    def test_all_queries_go_in_one_statement_and_keep_order(self):
+        rows = [
+            {"src": 0, "rn": 1, "row": {"a": 1}},
+            {"src": 0, "rn": 2, "row": {"a": 2}},
+            {"src": 1, "rn": 1, "row": {"b": 3}},
+        ]
+        conn = FakeConn(batch_rows=rows)
         queries = [
             ("SELECT a FROM t WHERE d = ?", ("2026-12-16",)),
             ("SELECT b FROM u", ()),
@@ -112,7 +105,12 @@ class BatchFetchTest(unittest.TestCase):
         ]
         out = conn_batch(conn, queries)
         self.assertEqual(len(conn.executed), 1)  # 왕복 1번
-        self.assertIn("'2026-12-16'", conn.executed[0])
+        sql = conn.executed[0]
+        self.assertIn("UNION ALL", sql)
+        self.assertIn("to_jsonb(q)", sql)
+        self.assertIn("'2026-12-16'", sql)
+        self.assertTrue(sql.rstrip().endswith("ORDER BY src, rn"))
+        # src별로 나뉘고, 결과가 없는 3번째 쿼리는 빈 목록
         self.assertEqual(out[0], [{"a": 1}, {"a": 2}])
         self.assertEqual(out[1], [{"b": 3}])
         self.assertEqual(out[2], [])
@@ -121,15 +119,12 @@ class BatchFetchTest(unittest.TestCase):
         q1 = "SELECT a FROM t"
         q2 = "SELECT b FROM u"
         conn = FakeConn(
-            results=[[{"a": 1}]],
+            raise_on_batch=True,
             single_results={q1: [{"a": 1}], q2: [{"b": 2}]},
-            raise_on_multi=True,
         )
         out = conn_batch(conn, [(q1, ()), (q2, ())])
         self.assertTrue(conn.rolled_back)
         self.assertEqual(out, [[{"a": 1}], [{"b": 2}]])
-        # 묶어 보낸 1번 + 하나씩 읽은 2번
-        self.assertEqual(len(conn.executed), 3)
 
 
 if __name__ == "__main__":

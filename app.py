@@ -172,6 +172,8 @@ class DBConn:
         Render(미국)에서 Neon(싱가포르)까지 왕복이 한 번에 약 0.18초라서,
         상태를 만들 때처럼 읽을 것이 많으면 쿼리마다 따로 보내는 대신
         PostgreSQL에서는 한 번의 요청으로 묶어 보낸다(왕복 11번 → 1번).
+        psycopg2는 한 번에 여러 결과 집합을 꺼낼 수 없어서(nextset 미지원),
+        각 쿼리 결과를 JSON 한 줄씩으로 바꿔 UNION ALL로 이어 붙인다.
         로컬 SQLite에서는 왕복 비용이 없으니 그대로 순서대로 실행한다.
         """
         if not queries:
@@ -181,26 +183,24 @@ class DBConn:
         try:
             cur = self.conn.cursor()
             parts = []
-            for sql, params in queries:
+            for idx, (sql, params) in enumerate(queries):
                 pg_sql = sql.replace("?", "%s")
-                try:
-                    bound = cur.mogrify(pg_sql, tuple(params) if params else None)
+                if params:
+                    bound = cur.mogrify(pg_sql, tuple(params))
                     if isinstance(bound, bytes):
                         bound = bound.decode("utf-8")
-                    parts.append(bound)
-                except Exception:
-                    parts.append(pg_sql)
-            cur.execute(";\n".join(parts))
-            results = []
-            while True:
-                if cur.description is not None:
-                    results.append(cur.fetchall())
-                if not cur.nextset():
-                    break
+                else:
+                    bound = pg_sql
+                parts.append(
+                    f"SELECT {idx} AS src, row_number() OVER () AS rn, to_jsonb(q) AS row "
+                    f"FROM (\n{bound}\n) q"
+                )
+            cur.execute(" UNION ALL ".join(parts) + " ORDER BY src, rn")
+            grouped = [[] for _ in queries]
+            for r in cur.fetchall():
+                grouped[int(r["src"])].append(dict(r["row"]))
             _touch_pg()
-            while len(results) < len(queries):
-                results.append([])
-            return results[: len(queries)]
+            return grouped
         except Exception as exc:
             # 묶어 보내기가 안 되면(드라이버·프록시 문제 등) 예전처럼 하나씩 읽는다. 화면은 절대 비지 않는다.
             try:
@@ -208,7 +208,7 @@ class DBConn:
             except Exception:
                 pass
             app.logger.warning("batch_fetch fallback: %s", exc)
-            return [self.conn.execute(sql, params).fetchall() for sql, params in queries]
+            return [self.execute(sql, params).fetchall() for sql, params in queries]
 
     def executemany(self, sql, seq_of_params):
         if self.is_pg:
