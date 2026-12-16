@@ -3875,6 +3875,32 @@
         }
       });
 
+      // 형이 동생에게 보내는 응원 멘트 — 날짜마다 하나씩 골라 쓰므로 매일 다른 말이 나간다.
+      const CHEER_MESSAGES = [
+        '오늘도 형이 응원하고 있어! 재훈이 화이팅 😊',
+        '재훈아, 오늘 한 걸음만 더 가 보자. 형이 옆에 있어 💪',
+        '재훈이 오늘도 멋지게 해낼 거야. 형이 다 보고 있어 👀',
+        '힘들면 잠깐 쉬어도 괜찮아. 그래도 같이 해 보자 🌱',
+        '재훈아 어제보다 조금만 더 해 보자. 형이 제일 응원해 ⭐',
+        '오늘도 천천히 하나씩 하면 돼. 형이 응원할게 💙',
+        '재훈이를 형이 제일 믿어. 오늘도 화이팅 😎',
+        '잘 안 풀려도 괜찮아. 다시 하면 되니까! 🍀',
+        '재훈아 오늘 한 문제만 더 풀어도 형은 대단하다고 생각해 👏',
+        '재훈이 응원단은 형이야! 오늘도 같이 힘내자 📣',
+        '오늘 할 일 다 하면 도장 하나 더 가까워진다! 같이 가자 🎯',
+        '재훈아, 형이 생각날 때마다 응원 보내는 중이야 😄'
+      ];
+
+      // 하루가 넘어가면 다음 멘트로 넘어가고, 끝까지 돌면 처음부터 다시 시작한다.
+      function cheerForDate(dateStr) {
+        const base = dateStr || state.today_date || state.study_date || getKstDateStr(0);
+        const parsed = Date.parse(`${base}T00:00:00Z`);
+        const day = Number.isFinite(parsed) ? Math.floor(parsed / 86400000) : 0;
+        const len = CHEER_MESSAGES.length;
+        const idx = ((day % len) + len) % len;
+        return CHEER_MESSAGES[idx];
+      }
+
       function updateSmsLinks() {
         const rawPhone = document.getElementById('brotherPhoneInput').value.trim();
         const phone = rawPhone.replace(/[^0-9+]/g, '');
@@ -3885,8 +3911,7 @@
           stampLink.setAttribute('href', '#');
           return;
         }
-        const boardUrl = window.location.origin + window.location.pathname;
-        const msg1 = `재훈아, 오늘 공부 보드에 할 일 올라왔어! 확인하고 시작해 보자 화이팅 👍 (${boardUrl})`;
+        const msg1 = `재훈아, 오늘 공부 보드에 할 일 올라왔어! 확인하고 시작해 보자.\n${cheerForDate()}`;
         const stampCount = Object.keys(state.stamps || {}).length;
         const msg2 = `재훈아 오늘 공부 정말 잘했어! 칭찬 도장 찍어줬어 ⭐ (현재 총 ${stampCount}개 / 목표 50개)`;
         tasksLink.setAttribute('href', `sms:${phone}?body=${encodeURIComponent(msg1)}`);
