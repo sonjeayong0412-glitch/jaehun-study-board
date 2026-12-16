@@ -1965,6 +1965,10 @@
   <script>
     (function () {
       const CIRC = 2 * Math.PI * 52;
+      // 이 화면을 받을 때의 index.html 버전. 서버 /api/state의 build와 다르면 새로 불러온다
+      // (홈 화면 앱·오래 열어 둔 탭이 배포 전 계산 그대로 남는 것을 막는다).
+      const PAGE_BUILD = (document.querySelector('meta[name="board-build"]') || {}).content || '';
+      let reloadingForBuild = false;
       // ── 마지막으로 받은 상태를 기기에 저장해 두었다가, 서버가 깨어나는 동안에도 바로 그린다 ──
       // (Render 무료 플랜은 자고 나면 첫 응답이 13~45초 걸려서 흰 화면·스피너만 보이면 끊긴 것처럼 느껴진다)
       const STATE_CACHE_KEY = 'jh_state_cache_v1';
@@ -4176,8 +4180,22 @@
         return new Date(v + 9 * 3600 * 1000).toISOString().slice(0, 10);
       }
 
+      // 관리자 배너(renderAdminLiveTimer)와 카드가 똑같이 쓰는 "지금 이 과목의 서버 기준 초".
+      // live_timer가 그 과목을 가리키고 달리는 중이거나 6시간 안에 멈춘 값이면 항상 그 값을 쓴다.
+      // (날짜·오늘 과목 목록 필터로 카드만 낡은 subject_times(subjectBaseSec) 값에 머물지 않게)
+      function liveSubjectSecFor(subj, nowMs) {
+        if (!subj) return null;
+        const lt = state.live_timer || {};
+        if (!lt.subject || lt.subject !== subj) return null;
+        const updated = parseInt(lt.updated_at, 10) || 0;
+        const now = typeof nowMs === 'number' ? nowMs : Date.now();
+        const live = lt.running || (updated && now - updated < 6 * 3600000);
+        if (!live) return null;
+        return Math.max(0, liveSubjectSecNow(lt, now));
+      }
+
       // 서버 live_timer가 가리키는 과목(오늘 값일 때만). 초는 관리자 배너와 같은 liveSubjectSecNow로 계산한다.
-      function liveTimerInfo() {
+      function liveTimerInfo(nowMs) {
         const lt = state.live_timer || {};
         if (!lt.subject) return null;
         const updated = parseInt(lt.updated_at, 10) || 0;
@@ -4185,32 +4203,34 @@
         const today = state.today_date || state.study_date || '';
         // 어제 멈춘 값은 오늘 기록이 아니다(오늘 그 과목 기록이 없으면 00:00이 맞다)
         if (today && kstDateKeyFromMs(updated) !== today) return null;
+        const now = typeof nowMs === 'number' ? nowMs : Date.now();
         if (lt.running) {
-          return { subject: lt.subject, running: true, sec: Math.max(0, liveSubjectSecNow(lt)), updated };
+          return { subject: lt.subject, running: true, sec: Math.max(0, liveSubjectSecNow(lt, now)), updated };
         }
-        if (Date.now() - updated < 6 * 3600000) {
-          return { subject: lt.subject, running: false, sec: Math.max(0, liveSubjectSecNow(lt)), updated };
+        if (now - updated < 6 * 3600000) {
+          return { subject: lt.subject, running: false, sec: Math.max(0, liveSubjectSecNow(lt, now)), updated };
         }
         return null;
       }
 
       // 이 기기에서 직접 켠 동안(timerInterval)은 로컬 주도로만 센다(서버 값과 이중으로 더하지 않게).
-      function remoteFollowInfo() {
+      function remoteFollowInfo(nowMs) {
         if (timerInterval) return null;
-        const info = liveTimerInfo();
+        const info = liveTimerInfo(nowMs);
         if (!info) return null;
         if (!getTodaySubjects().includes(info.subject)) return null;
         return info;
       }
 
       // 화면에 보여 줄 그 과목의 오늘 누적(초): 이 기기 로컬 측정값과 서버 live_timer 중 큰 쪽.
-      function subjectDisplaySec(subj) {
+      // 서버 쪽 초는 배너와 같은 liveSubjectSecFor(= liveSubjectSecNow)를 같은 now로 계산한 값이다.
+      function subjectDisplaySec(subj, nowMs) {
         if (!subj) return 0;
         const local = subjectBaseSec(subj) + (subj === selectedSubject ? subjectRunSec : 0);
         if (timerInterval) return local;
-        const info = liveTimerInfo();
-        if (!info || info.subject !== subj) return local;
-        return Math.max(local, info.sec);
+        const srv = liveSubjectSecFor(subj, nowMs);
+        if (srv == null) return local;
+        return Math.max(local, srv);
       }
 
       // 서버의 focus_today_sec(명시적으로 기록된 집중 시간). 과목 타이머 누적과 따로 더해 보여 준다.
@@ -4438,8 +4458,8 @@
         refreshSubjectLabels();
       }
 
-      function updateTimerUI() {
-        stopwatchSec = subjectDisplaySec(selectedSubject);
+      function updateTimerUI(nowMs) {
+        stopwatchSec = subjectDisplaySec(selectedSubject, nowMs);
         const displaySec = stopwatchSec;
         const digitsEl = document.getElementById('timerDigits');
         const digitsText = fmtClock(displaySec);
@@ -4520,26 +4540,28 @@
       }
 
       // 재훈이가 보낸 동기화 값을 기준으로 초를 이어서 센다(달리는 동안만 증가, 멈추면 멈춤).
-      function liveSubjectSecNow(lt) {
+      function liveSubjectSecNow(lt, nowMs) {
+        const now = typeof nowMs === 'number' ? nowMs : Date.now();
         const base = Math.max(0, parseInt(lt.subject_sec, 10) || 0) + Math.max(0, parseInt(lt.run_sec, 10) || 0);
         if (!lt.running) return base;
         if (lt.is_stopwatch && lt.start_at_ms) {
           // 시작 시각을 기준으로 계산하면 20초마다 오는 동기화 사이에도 정확히 이어진다
-          return Math.max(base, Math.floor((Date.now() - lt.start_at_ms) / 1000));
+          return Math.max(base, Math.floor((now - lt.start_at_ms) / 1000));
         }
         const updated = parseInt(lt.updated_at, 10) || 0;
         // 재훈이 화면은 달리는 동안 20초마다 값을 보낸다. 2분 넘게 소식이 없으면 세지 않는다.
-        if (updated && Date.now() - updated > 120000) return base;
-        if (updated) return base + Math.max(0, Math.floor((Date.now() - updated) / 1000));
+        if (updated && now - updated > 120000) return base;
+        if (updated) return base + Math.max(0, Math.floor((now - updated) / 1000));
         return base;
       }
 
-      function renderAdminLiveTimer() {
+      function renderAdminLiveTimer(nowMs) {
         const el = document.getElementById('adminLiveTimerText');
         if (!el || !isAdmin) return;
+        const now = typeof nowMs === 'number' ? nowMs : Date.now();
         const lt = state.live_timer || {};
-        if (lt.subject && (lt.running || (lt.updated_at && Date.now() - lt.updated_at < 6 * 3600000))) {
-          const sec = liveSubjectSecNow(lt);
+        if (lt.subject && (lt.running || (lt.updated_at && now - lt.updated_at < 6 * 3600000))) {
+          const sec = liveSubjectSecNow(lt, now);
           const clock = fmtClock(sec);
           el.textContent = lt.running
             ? `재훈이 타이머 · ${lt.subject} 공부 중 · 오늘 ${clock} (${fmtMinutes(sec)})`
@@ -4547,14 +4569,14 @@
           return;
         }
         if (lt.running && lt.is_stopwatch && lt.start_at_ms) {
-          const sec = Math.max(0, Math.floor((Date.now() - lt.start_at_ms) / 1000));
+          const sec = Math.max(0, Math.floor((now - lt.start_at_ms) / 1000));
           el.textContent = `재훈이 타이머 · ${lt.label || '과목 타이머'} · ${fmtClock(sec)}째 집중 중`;
         } else if (lt.running && lt.end_at_ms) {
-          const left = Math.max(0, Math.ceil((lt.end_at_ms - Date.now()) / 1000));
+          const left = Math.max(0, Math.ceil((lt.end_at_ms - now) / 1000));
           el.textContent = left > 0
             ? `재훈이 타이머 · ${lt.label || '집중 중'} · ${fmtClock(left)} 남음`
             : `재훈이 타이머 · ${lt.label || '집중'} 완료`;
-        } else if (lt.remaining_sec > 0 && lt.updated_at && (Date.now() - lt.updated_at < 3600000)) {
+        } else if (lt.remaining_sec > 0 && lt.updated_at && (now - lt.updated_at < 3600000)) {
           el.textContent = `재훈이 타이머 · ${lt.label || '대기 중'} (${fmtClock(lt.remaining_sec)})`;
         } else {
           el.textContent = '재훈이 타이머 · 지금은 쉬고 있어요';
@@ -4562,8 +4584,8 @@
       }
       // 서버 live_timer가 바뀌면 카드의 선택 과목을 그 과목으로 맞춘다.
       // 달리는 동안은 항상, 멈춘 값은 새로 바뀌었을 때만 — 칩을 직접 눌러 다른 과목을 보는 중이면 방해하지 않는다.
-      function applyRemoteLiveSelection() {
-        const info = remoteFollowInfo();
+      function applyRemoteLiveSelection(nowMs) {
+        const info = remoteFollowInfo(nowMs);
         if (!info) return;
         const key = `${info.subject}:${info.running ? 1 : 0}:${info.updated}`;
         const changed = key !== lastLiveKey;
@@ -4573,7 +4595,7 @@
           selectedSubject = info.subject;
           subjectRunSec = 0;
           renderSubjectTimerChips();
-          updateTimerUI();
+          updateTimerUI(nowMs);
         }
       }
 
@@ -4613,15 +4635,17 @@
       }
 
       function tickLiveTimers() {
-        applyRemoteLiveSelection();
+        // 카드와 배너가 같은 순간(nowMs)에서 계산되게 한 번만 읽어 둘 다에 넘긴다(초 경계에서 1초 어긋나지 않게)
+        const nowMs = Date.now();
+        applyRemoteLiveSelection(nowMs);
         if (!timerInterval) {
-          const info = remoteFollowInfo();
+          const info = remoteFollowInfo(nowMs);
           if (info) {
             if (info.running) renderSubjectTimerChips();   // 과목 칩 시간도 매초 같이 올라간다
-            updateTimerUI();
+            updateTimerUI(nowMs);
           }
         }
-        renderAdminLiveTimer();
+        renderAdminLiveTimer(nowMs);
       }
       setInterval(tickLiveTimers, 1000);
 
@@ -4781,6 +4805,14 @@
           if (res.ok) {
             const raw = await res.json();
             const data = useFull ? raw : carryPhotos(state, raw);
+            if (PAGE_BUILD && data.build && data.build !== PAGE_BUILD) {
+              // 배포로 index.html이 바뀌면 오래 열어 둔 화면이 옛 계산으로 남지 않게 새로 불러온다
+              if (!reloadingForBuild) {
+                reloadingForBuild = true;
+                location.reload();
+              }
+              return;
+            }
             if (hasSyncedOnce) {
               const prevAnswered = new Map(
                 (state.help_questions || [])
@@ -4862,6 +4894,11 @@
 
       window.addEventListener('pagehide', () => {
         flushSubjectTime(true);
+      });
+
+      // 뒤로 가기 등으로 옛 화면이 그대로 되살아난(bfcache) 경우 새 버전을 다시 받는다
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted) location.reload();
       });
 
       // 6초마다 가벼운 상태(사진 없이)만 받아 확인한다. 입력 중이거나 화면이 꺼져 있으면 쉰다.

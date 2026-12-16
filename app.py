@@ -1163,6 +1163,11 @@ def _index_html():
     return _INDEX_HTML_CACHE["html"], mtime
 
 
+def _page_build():
+    """화면을 구운 index.html 버전. 오래 열어 둔 화면(홈 화면 앱 등)이 옛 계산으로 남지 않게 /api/state와 HTML이 같이 나른다."""
+    return f"idx-{int(_index_html()[1])}"
+
+
 from werkzeug.exceptions import HTTPException
 
 
@@ -1183,6 +1188,11 @@ def _json_error(exc):
 @app.get("/")
 def home():
     html, mtime = _index_html()
+    html = html.replace(
+        '<meta charset="UTF-8" />',
+        f'<meta charset="UTF-8" />\n  <meta name="board-build" content="{_page_build()}" />',
+        1,
+    )
     is_admin = request.args.get("admin") == "true"
     if is_admin:
         html = (
@@ -1323,7 +1333,9 @@ def _build_state(light):
     conn = get_db()
     try:
         init_db(conn)
-        return read_board(conn, light=light)
+        data = read_board(conn, light=light)
+        data["build"] = _page_build()
+        return data
     finally:
         conn.close()
 
