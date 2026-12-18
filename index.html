@@ -5696,7 +5696,8 @@
           for (let i = n - 1; i >= 0; i--) area += `L${xOf(i).toFixed(1)},${yOf(base[i]).toFixed(1)} `;
           area += 'Z';
           const lastVal = topVals[n - 1] || 0;
-          svg += `<g><title>${escapeHtml(`${subj} 누적 ${fmtMinutes(lastVal)}`)}</title>`;
+          const ownLast = ((points[n - 1].cumulative_subjects || {})[subj]) || 0;
+          svg += `<g><title>${escapeHtml(`${subj} 누적 ${fmtMinutes(ownLast)}`)}</title>`;
           if (n > 1) {
             svg += `<path d="${area}" fill="${color}" fill-opacity="0.26"></path>`;
             svg += `<path d="${line.trim()}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></path>`;
