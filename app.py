@@ -83,6 +83,47 @@ def time_hm_kst():
     return now_kst().strftime("%H:%M")
 
 
+OFF_DAY_WEEKDAY = 4  # 금요일: 눈높이 수업이 있어 공부 보드는 쉬어가는 날
+OFF_DAY_NOTE = "눈높이 수업"
+
+
+def _parse_date_key(date_key):
+    try:
+        return datetime.strptime(str(date_key), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+
+
+def is_off_day_kst(date_key):
+    """date_key(YYYY-MM-DD)가 쉬는 날(금요일, 눈높이 수업)인지."""
+    d = _parse_date_key(date_key)
+    return d is not None and d.weekday() == OFF_DAY_WEEKDAY
+
+
+def prev_study_day_kst(date_key):
+    """date_key 바로 전의 공부 가능일. 금요일(쉬는 날)은 건너뛴다."""
+    d = _parse_date_key(date_key)
+    if d is None:
+        return ""
+    d -= timedelta(days=1)
+    while d.weekday() == OFF_DAY_WEEKDAY:
+        d -= timedelta(days=1)
+    return d.strftime("%Y-%m-%d")
+
+
+def streak_continues_from(last_streak, today_key, yesterday_key):
+    """last_streak 날짜에 이어서 오늘 streak를 이어 갈 수 있는지.
+
+    - 어제 공부했으면 이어진다(금요일에 예외적으로 공부한 경우 포함).
+    - 어제가 쉬는 날(금요일)이면 그 전날(목요일)에 공부했어도 이어진다.
+    """
+    if last_streak in (today_key, yesterday_key):
+        return True
+    if is_off_day_kst(yesterday_key) and last_streak == prev_study_day_kst(today_key):
+        return True
+    return False
+
+
 def current_week_kst():
     today = now_kst().date()
     monday = today - timedelta(days=today.weekday())
@@ -92,6 +133,8 @@ def current_week_kst():
             "date": (monday + timedelta(days=i)).strftime("%Y-%m-%d"),
             "label": labels[i],
             "is_today": (monday + timedelta(days=i)) == today,
+            "off_day": i == OFF_DAY_WEEKDAY,
+            "off_note": OFF_DAY_NOTE if i == OFF_DAY_WEEKDAY else "",
         }
         for i in range(7)
     ]
@@ -476,7 +519,8 @@ def init_db(conn):
             conn.execute("DELETE FROM tasks WHERE done = 1 AND (target_date = '' OR target_date < ?)", (t_key,))
             streak_row = conn.execute("SELECT value FROM meta WHERE key = 'last_streak_date'").fetchone()
             last_streak = streak_row["value"] if streak_row else ""
-            if last_streak not in (t_key, y_key):
+            # 금요일(눈높이 수업)은 쉬는 날이라 토요일에 넘어갈 때 목요일 기록을 그대로 잇는다
+            if not streak_continues_from(last_streak, t_key, y_key):
                 set_meta(conn, "streak_days", "0")
             set_meta(conn, "today_stamp_awarded", "0")
             set_meta(conn, "last_active_date", t_key)
@@ -737,6 +781,8 @@ def read_board(conn, light=False):
         "subject_total_sec": subject_total_sec,
         "study_total_sec": subject_total_sec + focus_sec,
         "study_date": t_key,
+        "today_is_off_day": is_off_day_kst(t_key),
+        "off_day_note": OFF_DAY_NOTE,
     }
 
 
@@ -1557,7 +1603,8 @@ def api_complete_task(task_id):
             if last_streak != t_key:
                 streak_row = conn.execute("SELECT value FROM meta WHERE key = 'streak_days'").fetchone()
                 cur_streak = int(streak_row["value"] if streak_row else 0)
-                new_streak = (cur_streak + 1) if last_streak == y_key else 1
+                continues = streak_continues_from(last_streak, t_key, y_key)
+                new_streak = (cur_streak + 1) if continues else 1
                 set_meta(conn, "streak_days", str(new_streak))
                 set_meta(conn, "last_streak_date", t_key)
 

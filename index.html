@@ -142,10 +142,38 @@
       border-color: var(--amber);
     }
 
+    .weekly-day.off-day {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      border-style: dashed;
+    }
+
+    .weekly-day.off-day.today {
+      border-style: solid;
+    }
+
+    .weekly-day.off-day.awarded {
+      background: var(--amber-soft);
+      border-color: var(--amber);
+    }
+
     .weekly-day-label {
       font-size: 11px;
       font-weight: 700;
       color: var(--ink-muted);
+    }
+
+    .weekly-day-note {
+      font-size: 9px;
+      line-height: 1.1;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+      color: var(--blue-ink);
+      white-space: nowrap;
+    }
+
+    .weekly-day.off-day.awarded .weekly-day-note {
+      color: var(--amber-ink);
     }
 
     .weekly-day-star {
@@ -678,6 +706,23 @@
       padding: 24px 12px;
       color: var(--ink-muted);
       font-size: 14px;
+    }
+
+    .empty-state.off-day-empty {
+      padding: 22px 12px 24px;
+    }
+
+    .off-day-empty-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--blue-ink);
+      margin-bottom: 6px;
+    }
+
+    .off-day-empty-sub {
+      font-size: 13.5px;
+      color: var(--ink-muted);
     }
 
     .form-row {
@@ -2796,7 +2841,20 @@
         if (tasks.length === 0) {
           const empty = document.createElement('div');
           empty.className = 'empty-state';
-          empty.textContent = '아직 오늘 할 일이 없어요.';
+          if (!isAdmin && state.today_is_off_day) {
+            // 금요일은 눈높이 수업이 있어 보드를 쉬어가는 날 (형이 할 일을 넣으면 그 할 일이 그대로 보인다)
+            empty.classList.add('off-day-empty');
+            const title = document.createElement('div');
+            title.className = 'off-day-empty-title';
+            title.textContent = `오늘은 ${state.off_day_note || '눈높이 수업'} 있는 날!`;
+            const sub = document.createElement('div');
+            sub.className = 'off-day-empty-sub';
+            sub.textContent = '공부 보드는 쉬어가는 날이야';
+            empty.appendChild(title);
+            empty.appendChild(sub);
+          } else {
+            empty.textContent = '아직 오늘 할 일이 없어요.';
+          }
           container.appendChild(empty);
           appendOrphanQuestions(container);
           return;
@@ -3475,15 +3533,22 @@
         document.getElementById('weeklySuccessText').textContent = `${successCount}일 성공!`;
         days.forEach(d => {
           const cell = document.createElement('div');
-          cell.className = 'weekly-day' + (d.awarded ? ' awarded' : '') + (d.is_today ? ' today' : '');
+          cell.className = 'weekly-day' + (d.awarded ? ' awarded' : '') + (d.is_today ? ' today' : '') + (d.off_day ? ' off-day' : '');
+          if (d.off_day) cell.title = d.off_note || '눈높이 수업';
           const lbl = document.createElement('span');
           lbl.className = 'weekly-day-label';
           lbl.textContent = d.label;
+          cell.appendChild(lbl);
+          if (d.off_day) {
+            const note = document.createElement('span');
+            note.className = 'weekly-day-note';
+            note.textContent = '눈높이';
+            cell.appendChild(note);
+          }
           const star = document.createElement('span');
           star.className = 'weekly-day-star';
           star.textContent = d.awarded ? '⭐' : '';
           if (!d.awarded) star.style.minHeight = '15px';
-          cell.appendChild(lbl);
           cell.appendChild(star);
           grid.appendChild(cell);
         });
