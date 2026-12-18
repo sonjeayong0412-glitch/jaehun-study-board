@@ -479,6 +479,7 @@
     .card-tasks,
     .card-board,
     .card-shop,
+    .card-stats,
     #adminPanelCard {
       scroll-margin-top: 14px;
     }
@@ -1457,8 +1458,8 @@
       width: min(calc(100% - 20px), 520px);
       display: flex;
       align-items: stretch;
-      gap: 2px;
-      padding: 6px;
+      gap: 1px;
+      padding: 5px;
       border-radius: 15px;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -1474,14 +1475,14 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
-      padding: 6px 2px 5px;
+      gap: 2px;
+      padding: 6px 1px 5px;
       border: none;
       border-radius: 10px;
       background: transparent;
       color: var(--ink-muted);
       font-family: var(--font-body);
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       letter-spacing: -0.02em;
       line-height: 1.1;
@@ -1492,10 +1493,21 @@
     }
 
     .dock-emoji {
-      font-size: 18px;
+      font-size: 17px;
       line-height: 1.05;
       opacity: 0.75;
       transition: opacity 0.16s ease;
+    }
+
+    @media (max-width: 380px) {
+      .dock-btn {
+        font-size: 10px;
+        padding: 6px 0 4px;
+      }
+
+      .dock-emoji {
+        font-size: 16px;
+      }
     }
 
     .dock-label {
@@ -1531,6 +1543,508 @@
       .dock-emoji {
         transition: none;
       }
+    }
+
+    /* ── 공부 통계 ── */
+    .card-stats {
+      margin-top: 16px;
+    }
+
+    @media (min-width: 768px) {
+      .card-stats {
+        margin-top: 18px;
+      }
+    }
+
+    .stats-head {
+      align-items: center;
+      max-width: 760px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .period-tabs {
+      display: inline-flex;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+    }
+
+    .period-tab {
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .period-tab.active {
+      background: var(--surface);
+      color: var(--blue-ink);
+      box-shadow: 0 1px 0 rgba(35, 38, 43, 0.06);
+    }
+
+    .period-tab:active {
+      background: var(--blue-soft);
+    }
+
+    .stats-body {
+      min-height: 80px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .stats-loading,
+    .stats-empty {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      padding: 14px 4px;
+      text-align: center;
+      word-break: keep-all;
+    }
+
+    .stats-block {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .stats-block-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .stats-subtitle {
+      margin: 0 0 10px;
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stats-block-head .stats-subtitle {
+      margin-bottom: 0;
+    }
+
+    .stats-note {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .stats-summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .stats-summary-item {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 10px 10px;
+      min-width: 0;
+    }
+
+    .ss-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+      white-space: nowrap;
+    }
+
+    .ss-value {
+      font-family: var(--font-display);
+      font-size: clamp(15px, 4.1vw, 21px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      word-break: keep-all;
+    }
+
+    .ss-value.accent-blue {
+      color: var(--blue-ink);
+    }
+
+    .ss-value.accent-amber {
+      color: var(--amber-ink);
+    }
+
+    .ss-sub {
+      margin-top: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      line-height: 1.25;
+    }
+
+    .stats-cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      max-width: 620px;
+      margin: 0 auto 4px;
+    }
+
+    .stats-cal-weekdays span {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .stats-cal-weekdays span.off {
+      color: var(--blue-ink);
+    }
+
+    .stats-cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      max-width: 620px;
+      margin: 0 auto;
+    }
+
+    .cal-cell {
+      position: relative;
+      min-height: 50px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 4px 2px 3px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 1px;
+      overflow: hidden;
+    }
+
+    .cal-cell.blank {
+      border: none;
+      background: transparent;
+      min-height: 0;
+    }
+
+    .cal-cell .cal-day {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      line-height: 1.15;
+    }
+
+    .cal-cell .cal-time {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: var(--blue-ink);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .cal-cell.studied {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+    }
+
+    .cal-cell.studied .cal-day {
+      color: var(--blue-ink);
+    }
+
+    .cal-cell.off-day {
+      border-style: dashed;
+      border-color: var(--blue);
+    }
+
+    .cal-cell .cal-off-note {
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      color: var(--blue-ink);
+      line-height: 1.05;
+      white-space: nowrap;
+    }
+
+    .cal-cell.awarded {
+      background: var(--amber-soft);
+      border-color: var(--amber);
+    }
+
+    .cal-cell.awarded .cal-day,
+    .cal-cell.awarded .cal-time {
+      color: var(--amber-ink);
+    }
+
+    .cal-cell.awarded.off-day {
+      border-style: solid;
+    }
+
+    .cal-cell .cal-stamp {
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      font-size: 9px;
+      line-height: 1;
+    }
+
+    .cal-cell.today {
+      box-shadow: inset 0 0 0 1px var(--blue);
+    }
+
+    .cal-cell.awarded.today {
+      box-shadow: inset 0 0 0 1px var(--amber);
+    }
+
+    .cal-cell.future {
+      opacity: 0.5;
+    }
+
+    .donut-layout {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    @media (min-width: 560px) {
+      .donut-layout {
+        flex-direction: row;
+        align-items: center;
+        gap: 20px;
+      }
+    }
+
+    .donut-box {
+      position: relative;
+      width: 150px;
+      height: 150px;
+      flex-shrink: 0;
+    }
+
+    .donut-box svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .donut-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      pointer-events: none;
+      text-align: center;
+    }
+
+    .donut-center-value {
+      font-family: var(--font-display);
+      font-size: 17px;
+      line-height: 1.1;
+      color: var(--ink);
+    }
+
+    .donut-center-label {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .subject-list {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .subject-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 2px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+
+    .subject-row:first-child {
+      border-top: none;
+      padding-top: 2px;
+    }
+
+    .subject-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .subject-name {
+      flex: 1;
+      min-width: 0;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .subject-time {
+      color: var(--ink-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .subject-pct {
+      width: 44px;
+      text-align: right;
+      font-weight: 800;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stats-svg {
+      width: 100%;
+      max-width: 620px;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+      overflow: visible;
+    }
+
+    .st-grid {
+      stroke: var(--border);
+      stroke-width: 1;
+      stroke-dasharray: 2 3;
+    }
+
+    .st-axis {
+      fill: var(--ink-muted);
+      font-family: var(--font-body);
+      font-size: 8.5px;
+      font-weight: 600;
+    }
+
+    .st-axis.today {
+      fill: var(--blue-ink);
+      font-weight: 800;
+    }
+
+    .st-axis.future {
+      opacity: 0.55;
+    }
+
+    .stats-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-top: 8px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .legend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .session-axis {
+      display: flex;
+      justify-content: space-between;
+      max-width: 620px;
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 0 1px 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .session-day {
+      padding: 9px 0 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .session-day:first-of-type {
+      border-top: none;
+      padding-top: 2px;
+    }
+
+    .session-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+
+    .session-date {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--blue-ink);
+    }
+
+    .session-span {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .session-track {
+      width: 100%;
+      max-width: 620px;
+      height: auto;
+      display: block;
+    }
+
+    .session-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      margin-top: 4px;
+    }
+
+    .session-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
   </style>
 </head>
@@ -1813,6 +2327,20 @@
         </section>
       </div>
     </main>
+
+    <section id="secStats" class="card card-stats" aria-label="공부 통계">
+      <div class="card-head stats-head">
+        <h2 class="card-title">📊 공부 통계</h2>
+        <div class="period-tabs" role="tablist" aria-label="통계 기간">
+          <button class="period-tab active" type="button" role="tab" data-period="week" aria-selected="true">주간</button>
+          <button class="period-tab" type="button" role="tab" data-period="month" aria-selected="false">월간</button>
+          <button class="period-tab" type="button" role="tab" data-period="28d" aria-selected="false">지난 28일</button>
+        </div>
+      </div>
+      <div id="statsBody" class="stats-body">
+        <div class="stats-loading">통계를 불러오는 중...</div>
+      </div>
+    </section>
   </div>
 
   <!-- Completion Question Modal -->
@@ -1999,6 +2527,9 @@
     </button>
     <button class="dock-btn" type="button" data-target="secShop" aria-label="도장 교환 상점으로 이동">
       <span class="dock-emoji" aria-hidden="true">🎁</span><span class="dock-label">상점</span>
+    </button>
+    <button class="dock-btn" type="button" data-target="secStats" aria-label="공부 통계로 이동">
+      <span class="dock-emoji" aria-hidden="true">📊</span><span class="dock-label">통계</span>
     </button>
     <button id="dockAdminBtn" class="dock-btn hidden" type="button" data-target="adminPanelCard" aria-label="형 전용 관리자 모드로 이동">
       <span class="dock-emoji" aria-hidden="true">🛠️</span><span class="dock-label">관리</span>
@@ -3125,7 +3656,8 @@
             launchConfetti();
             apiCall('api/tasks/' + encodeURIComponent(ctx.id) + '/complete', 'POST', {
               memo: `영단어 미니 테스트 ${vocabTotalCount}/${vocabTotalCount} 통과!`
-            }).then(() => {
+            }).then(async () => {
+              await finishStudySessionForTask(ctx.subject);
               showToast('영단어 테스트 통과!');
             }).catch(err => {
               state.tasks = prevTasks;
@@ -3192,7 +3724,7 @@
         vocabQueue = pairs.map(p => ({ ...p, _retried: false }));
         vocabTotalCount = pairs.length;
         vocabPassedCount = 0;
-        vocabTaskCtx = { id: task.id };
+        vocabTaskCtx = { id: task.id, subject: task.subject };
         document.getElementById('vocabQuizModal').classList.remove('hidden');
         renderVocabQuestion();
         return true;
@@ -3202,7 +3734,7 @@
         if (task.completion_mode === 'vocab' && openVocabQuizModal(task)) {
           return;
         }
-        pendingCompleteTask = { id: task.id, title: task.title };
+        pendingCompleteTask = { id: task.id, title: task.title, subject: task.subject };
         memoPhotoData = '';
         const q = (task.question && task.question.trim())
           ? task.question.trim()
@@ -3284,6 +3816,7 @@
             memo,
             photo_data: photo
           });
+          await finishStudySessionForTask(target.subject);
           showToast('완료! 다 끝내면 형이 도장을 찍어 줄 거야.');
         } catch (err) {
           state.tasks = prevTasks;
@@ -4198,6 +4731,7 @@
       let selectedSubject = '';
       let stopwatchSec = 0;
       let timerInterval = null;
+      let runStartedAtMs = 0;   // 지금 이어서 재고 있는 한 번의 측정이 시작된 시각(서버 study_sessions 기록용)
 
       // 과목별 오늘 공부 시간(초). 서버에 저장된 값 + 응답을 기다리는 값 + 아직 못 보낸 이번 측정을 합쳐 보여 준다.
       let subjectTimes = {};
@@ -4447,6 +4981,7 @@
         flushSubjectTime();
         selectedSubject = subj;
         subjectRunSec = 0;
+        if (wasRunning) runStartedAtMs = Date.now();
         renderSubjectTimerChips();
         refreshSubjectLabels();
         updateTimerUI();
@@ -4575,6 +5110,7 @@
           subject: selectedSubject || '',
           subject_sec: subjectBaseSec(selectedSubject),
           run_sec: subjectRunSec,
+          session_started_at_ms: running ? (runStartedAtMs || Date.now()) : 0,
           notify: !isAdmin
         };
         const nowMs = Date.now();
@@ -4695,6 +5231,20 @@
           else delete subjectPendingSec[subj];
         }
         pushLiveTimerState(false);
+        runStartedAtMs = 0;
+        refreshSubjectLabels();
+        updateTimerUI();
+      }
+
+      // 할 일을 끝내면 그 과목으로 달리고 있던 타이머도 멈춰 세션을 시작/종료로 마무리한다.
+      async function finishStudySessionForTask(subject) {
+        if (!timerInterval) return;
+        if (!subject || (subject || '').trim() !== selectedSubject) return;
+        clearInterval(timerInterval);
+        timerInterval = null;
+        runStartedAtMs = 0;
+        await flushSubjectTime();
+        pushLiveTimerState(false);
         refreshSubjectLabels();
         updateTimerUI();
       }
@@ -4721,6 +5271,7 @@
           return;
         }
         document.getElementById('timerSub').textContent = `${selectedSubject} 집중 기록 중!`;
+        runStartedAtMs = Date.now();
         pushLiveTimerState(true);
         timerInterval = setInterval(() => {
           subjectRunSec++;
@@ -4758,6 +5309,7 @@
         if (timerInterval) {
           clearInterval(timerInterval);
           timerInterval = null;
+          runStartedAtMs = 0;
           flushSubjectTime();
           pushLiveTimerState(false);
           refreshSubjectLabels();
@@ -4785,6 +5337,7 @@
 
         clearInterval(timerInterval);
         timerInterval = null;
+        runStartedAtMs = 0;
         await flushSubjectTime();
         pushLiveTimerState(false);
 
@@ -4966,6 +5519,362 @@
         if (e.persisted) location.reload();
       });
 
+      // ── 공부 통계 화면 (순수 SVG 차트, 외부 라이브러리 없음) ──
+      const STATS_PALETTE = ['#2F7CF6', '#F59E0B', '#10B981', '#6366F1', '#F43F5E', '#64748B'];
+      let statsPeriod = 'week';
+      let statsData = null;
+      let statsLoading = false;
+      let statsRequestSeq = 0;
+
+      function statsColorMap(breakdown) {
+        const map = {};
+        (breakdown || []).forEach((b, idx) => {
+          map[b.subject] = STATS_PALETTE[idx % STATS_PALETTE.length];
+        });
+        return map;
+      }
+
+      function statsShortDuration(sec) {
+        const v = Math.max(0, Math.round(sec || 0));
+        if (v <= 0) return '';
+        if (v < 60) return '<1분';
+        return `${Math.round(v / 60)}분`;
+      }
+
+      function statsAxisLabel(sec) {
+        const v = Math.max(0, Math.round(sec || 0));
+        if (v === 0) return '0';
+        if (v % 3600 === 0) return `${v / 3600}시간`;
+        return `${Math.round(v / 60)}분`;
+      }
+
+      function statsNiceMax(maxSec) {
+        const steps = [3600, 7200, 10800, 14400, 18000, 21600, 28800, 36000, 43200];
+        for (const s of steps) if (maxSec <= s) return s;
+        return Math.ceil(maxSec / 3600) * 3600;
+      }
+
+      function statsRangeLabel(range) {
+        const short = (s) => {
+          const p = String(s || '').split('-');
+          return p.length === 3 ? `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}` : String(s || '');
+        };
+        return `${short(range && range.start)} ~ ${short(range && range.end)}`;
+      }
+
+      function statsPctText(pct) {
+        const v = Math.round((Number(pct) || 0) * 10) / 10;
+        return `${v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)}%`;
+      }
+
+      function renderStatsCalendar(days) {
+        const heads = ['월', '화', '수', '목', '금', '토', '일']
+          .map((w) => `<span class="${w === '금' ? 'off' : ''}">${w}</span>`)
+          .join('');
+        let cells = '';
+        if (days.length) {
+          const dt = new Date(days[0].date + 'T00:00:00Z');
+          const firstIdx = (dt.getUTCDay() + 6) % 7; // 월=0
+          cells += '<div class="cal-cell blank"></div>'.repeat(firstIdx);
+        }
+        days.forEach((d) => {
+          const cls = ['cal-cell'];
+          if (d.studied) cls.push('studied');
+          if (d.awarded) cls.push('awarded');
+          if (d.off_day) cls.push('off-day');
+          if (d.is_today) cls.push('today');
+          if (d.is_future) cls.push('future');
+          const titleParts = [d.date_label];
+          if (d.total_sec > 0) titleParts.push(fmtMinutes(d.total_sec));
+          if (d.awarded) titleParts.push('도장');
+          if (d.off_day) titleParts.push('눈높이 수업');
+          if (d.estimated) titleParts.push('지난 기록으로 계산');
+          let inner = `<span class="cal-day">${d.day}</span>`;
+          if (d.total_sec > 0) inner += `<span class="cal-time">${statsShortDuration(d.total_sec)}</span>`;
+          if (d.off_day) inner += '<span class="cal-off-note">눈높이</span>';
+          if (d.awarded) inner += '<span class="cal-stamp" aria-hidden="true">💮</span>';
+          cells += `<div class="${cls.join(' ')}" title="${escapeHtml(titleParts.join(' · '))}">${inner}</div>`;
+        });
+        return `<div class="stats-cal-weekdays">${heads}</div><div class="stats-cal-grid">${cells}</div>`;
+      }
+
+      function buildStatsDonut(breakdown, totalSec, colorMap) {
+        const r = 42;
+        const c = 2 * Math.PI * r;
+        let offset = 0;
+        const segs = breakdown.map((b) => {
+          const full = totalSec > 0 ? c * (b.seconds / totalSec) : 0;
+          const gap = breakdown.length > 1 && full > 2 ? Math.min(1.8, full * 0.18) : 0;
+          const dash = Math.max(0, full - gap);
+          const color = colorMap[b.subject] || STATS_PALETTE[0];
+          const seg = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="16" stroke-dasharray="${dash.toFixed(2)} ${(c - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 60 60)"></circle>`;
+          offset += full;
+          return seg;
+        }).join('');
+        const mins = Math.round((totalSec || 0) / 60);
+        return `<div class="donut-box">
+          <svg viewBox="0 0 120 120" role="img" aria-label="과목 비율 도넛 차트">
+            <circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--surface-soft)" stroke-width="16"></circle>
+            ${segs}
+          </svg>
+          <div class="donut-center">
+            <span class="donut-center-value">${mins}분</span>
+            <span class="donut-center-label">총 공부</span>
+          </div>
+        </div>`;
+      }
+
+      function buildStatsBarsSvg(bars, breakdown, colorMap) {
+        const W = 360, H = 190, left = 30, right = 4, top = 10, bottom = 24;
+        const plotW = W - left - right, plotH = H - top - bottom;
+        const maxTotal = Math.max(0, ...bars.map((b) => b.total_sec || 0));
+        const maxY = statsNiceMax(maxTotal);
+        const yOf = (sec) => top + plotH - (Math.max(0, sec) / maxY) * plotH;
+        let svg = '';
+        [0, maxY / 2, maxY].forEach((v) => {
+          const y = yOf(v);
+          svg += `<line class="st-grid" x1="${left}" y1="${y.toFixed(1)}" x2="${W - right}" y2="${y.toFixed(1)}"></line>`;
+          svg += `<text class="st-axis" x="${left - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end">${escapeHtml(statsAxisLabel(v))}</text>`;
+        });
+        const extra = {};
+        bars.forEach((b) => Object.keys(b.subjects || {}).forEach((s) => { extra[s] = 1; }));
+        const subjectsOrder = (breakdown || []).map((b) => b.subject)
+          .concat(Object.keys(extra).filter((s) => !(breakdown || []).some((b) => b.subject === s)));
+        const n = Math.max(1, bars.length);
+        const slot = plotW / n;
+        const barW = Math.max(2, Math.min(slot * 0.62, 16));
+        bars.forEach((b, i) => {
+          const x = left + i * slot + (slot - barW) / 2;
+          let acc = 0;
+          let rects = '';
+          const tip = [`${b.date_label} (${b.weekday}) · ${fmtMinutes(b.total_sec || 0)}`];
+          subjectsOrder.forEach((subj) => {
+            const sec = (b.subjects || {})[subj] || 0;
+            if (sec <= 0) return;
+            const y1 = yOf(acc + sec);
+            const y0 = yOf(acc);
+            const h = Math.max(1, y0 - y1);
+            rects += `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${colorMap[subj] || '#94A3B8'}" rx="1"></rect>`;
+            tip.push(`${subj} ${fmtMinutes(sec)}`);
+            acc += sec;
+          });
+          svg += `<g><title>${escapeHtml(tip.join('\n'))}</title>${rects}</g>`;
+          const showLabel = n <= 7 || b.is_today || b.day === 1 || b.day % 5 === 0 || i === n - 1;
+          if (showLabel) {
+            const cls = ['st-axis'];
+            if (b.is_today) cls.push('today');
+            if (b.is_future) cls.push('future');
+            svg += `<text class="${cls.join(' ')}" x="${(x + barW / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${n <= 7 ? escapeHtml(b.weekday) : b.day}</text>`;
+          }
+        });
+        return `<svg class="stats-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="일별 과목 시간 막대그래프">${svg}</svg>`;
+      }
+
+      function buildStatsCumulativeSvg(series, breakdown, colorMap, totalSec) {
+        const points = (series || []).filter((p) => !p.is_future);
+        if (!points.length || totalSec <= 0) return '';
+        const W = 360, H = 190, left = 30, right = 8, top = 10, bottom = 24;
+        const plotW = W - left - right, plotH = H - top - bottom;
+        const n = points.length;
+        const maxY = statsNiceMax(totalSec);
+        const xOf = (i) => left + (n === 1 ? plotW : (i * plotW / (n - 1)));
+        const yOf = (v) => top + plotH - (Math.max(0, v) / maxY) * plotH;
+        let svg = '';
+        [0, maxY / 2, maxY].forEach((v) => {
+          const y = yOf(v);
+          svg += `<line class="st-grid" x1="${left}" y1="${y.toFixed(1)}" x2="${W - right}" y2="${y.toFixed(1)}"></line>`;
+          svg += `<text class="st-axis" x="${left - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end">${escapeHtml(statsAxisLabel(v))}</text>`;
+        });
+        const subjects = (breakdown || []).map((b) => b.subject);
+        let base = points.map(() => 0);
+        subjects.forEach((subj) => {
+          const topVals = points.map((p, i) => base[i] + (((p.cumulative_subjects || {})[subj]) || 0));
+          const color = colorMap[subj] || '#94A3B8';
+          let line = '';
+          topVals.forEach((v, i) => { line += `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)} `; });
+          let area = line;
+          for (let i = n - 1; i >= 0; i--) area += `L${xOf(i).toFixed(1)},${yOf(base[i]).toFixed(1)} `;
+          area += 'Z';
+          const lastVal = topVals[n - 1] || 0;
+          svg += `<g><title>${escapeHtml(`${subj} 누적 ${fmtMinutes(lastVal)}`)}</title>`;
+          if (n > 1) {
+            svg += `<path d="${area}" fill="${color}" fill-opacity="0.26"></path>`;
+            svg += `<path d="${line.trim()}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></path>`;
+          }
+          svg += `<circle cx="${xOf(n - 1).toFixed(1)}" cy="${yOf(lastVal).toFixed(1)}" r="2" fill="${color}"></circle></g>`;
+          base = topVals;
+        });
+        const idxs = n <= 3 ? points.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1]
+          .filter((v, i, a) => a.indexOf(v) === i);
+        idxs.forEach((i) => {
+          const p = points[i];
+          const anchor = i === 0 ? 'start' : (i === n - 1 ? 'end' : 'middle');
+          svg += `<text class="st-axis" x="${xOf(i).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}">${escapeHtml(p.date_label)}</text>`;
+        });
+        return `<svg class="stats-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="과목 누적 시간 그래프">${svg}</svg>`;
+      }
+
+      function renderStatsSessions(data, colorMap) {
+        if (!data.has_sessions) {
+          return '<div class="stats-empty">오늘부터 타이머를 켜면 시작·종료 시각이 기록돼요</div>';
+        }
+        const patterns = (data.session_patterns || []).slice().reverse();
+        const axis = '<div class="session-axis"><span>0시</span><span>6시</span><span>12시</span><span>18시</span><span>24시</span></div>';
+        const rows = patterns.map((day) => {
+          const rects = (day.sessions || []).map((s) => {
+            const x = (s.start_min / 1440) * 360;
+            const w = Math.max(3, ((s.end_min - s.start_min) / 1440) * 360);
+            const color = colorMap[s.subject] || '#94A3B8';
+            const title = `${s.subject} ${s.start}~${s.end} (${fmtMinutes(s.seconds)})`;
+            return `<g><title>${escapeHtml(title)}</title><rect x="${x.toFixed(1)}" y="2" width="${Math.min(w, 360 - x).toFixed(1)}" height="12" rx="4" fill="${color}"></rect></g>`;
+          }).join('');
+          const chips = (day.sessions || []).map((s) => {
+            const color = colorMap[s.subject] || '#94A3B8';
+            return `<span class="session-chip"><span class="subject-dot" style="background:${color}; width:8px; height:8px;"></span>${escapeHtml(s.subject)} ${escapeHtml(s.start)}~${escapeHtml(s.end)} · ${fmtMinutes(s.seconds)}</span>`;
+          }).join('');
+          return `<div class="session-day">
+            <div class="session-head">
+              <span class="session-date">${escapeHtml(day.date_label)} (${escapeHtml(day.weekday)})${day.off_day ? ' · 눈높이' : ''}</span>
+              <span class="session-span">${escapeHtml(day.first_start)} ~ ${escapeHtml(day.last_end)} · ${fmtMinutes(day.total_sec)}</span>
+            </div>
+            <svg class="session-track" viewBox="0 0 360 16" role="img" aria-label="${escapeHtml(day.date_label)} 공부 세션">
+              <rect x="0" y="5" width="360" height="6" rx="3" fill="var(--surface-soft)"></rect>
+              ${rects}
+            </svg>
+            <div class="session-chips">${chips}</div>
+          </div>`;
+        }).join('');
+        return axis + rows;
+      }
+
+      function renderStats() {
+        const tabs = document.querySelectorAll('.period-tab');
+        tabs.forEach((t) => {
+          const on = t.dataset.period === statsPeriod;
+          t.classList.toggle('active', on);
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        const body = document.getElementById('statsBody');
+        if (!body) return;
+        if (!statsData) {
+          body.innerHTML = `<div class="stats-loading">${statsLoading ? '통계를 불러오는 중...' : '통계를 불러오지 못했어요.'}</div>`;
+          return;
+        }
+        const data = statsData;
+        const colorMap = statsColorMap(data.subject_breakdown);
+        const hasAny = (data.total_sec || 0) > 0;
+        const summary = `<div class="stats-summary">
+          <div class="stats-summary-item">
+            <div class="ss-label">총 공부 시간</div>
+            <div class="ss-value accent-blue">${escapeHtml(fmtMinutes(data.total_sec))}</div>
+            <div class="ss-sub">${escapeHtml(statsRangeLabel(data.range))}</div>
+          </div>
+          <div class="stats-summary-item">
+            <div class="ss-label">하루 평균</div>
+            <div class="ss-value accent-amber">${escapeHtml(fmtMinutes(data.daily_avg_sec))}</div>
+            <div class="ss-sub">공부한 날 기준</div>
+          </div>
+          <div class="stats-summary-item">
+            <div class="ss-label">공부한 날</div>
+            <div class="ss-value">${data.studied_days_count || 0}일</div>
+            <div class="ss-sub">도장 ${data.awarded_days_count || 0}일</div>
+          </div>
+        </div>`;
+        const calendar = `<div class="stats-block">
+          <div class="stats-block-head">
+            <h3 class="stats-subtitle">공부한 날 달력</h3>
+            <span class="stats-note">💮 도장 · 금요일은 눈높이 수업</span>
+          </div>
+          ${renderStatsCalendar(data.calendar_days || [])}
+        </div>`;
+        const breakdown = data.subject_breakdown || [];
+        const donut = `<div class="stats-block">
+          <h3 class="stats-subtitle">과목 비율</h3>
+          ${breakdown.length ? `<div class="donut-layout">
+            ${buildStatsDonut(breakdown, data.total_sec, colorMap)}
+            <div class="subject-list">
+              ${breakdown.map((b) => `<div class="subject-row">
+                <span class="subject-dot" style="background:${colorMap[b.subject] || '#94A3B8'};"></span>
+                <span class="subject-name">${escapeHtml(b.subject)}</span>
+                <span class="subject-time">${escapeHtml(fmtMinutes(b.seconds))}</span>
+                <span class="subject-pct">${statsPctText(b.pct)}</span>
+              </div>`).join('')}
+            </div>
+          </div>` : '<div class="stats-empty">아직 기록된 과목이 없어요.</div>'}
+        </div>`;
+        const legend = breakdown.map((b) => `<span class="legend-item"><span class="legend-dot" style="background:${colorMap[b.subject]};"></span>${escapeHtml(b.subject)}</span>`).join('');
+        const barsMax = hasAny ? Math.max(...(data.daily_subject_bars || []).map((b) => b.total_sec || 0), 0) : 0;
+        const bars = `<div class="stats-block">
+          <div class="stats-block-head">
+            <h3 class="stats-subtitle">일별 과목 시간</h3>
+            <span class="stats-note">${hasAny ? `하루 최대 ${escapeHtml(fmtMinutes(barsMax))}` : ''}</span>
+          </div>
+          ${hasAny ? `${buildStatsBarsSvg(data.daily_subject_bars || [], breakdown, colorMap)}
+            <div class="stats-legend">${legend}</div>` : '<div class="stats-empty">아직 공부 기록이 없어요.</div>'}
+        </div>`;
+        const cumulative = `<div class="stats-block">
+          <div class="stats-block-head">
+            <h3 class="stats-subtitle">과목 누적 시간</h3>
+            <span class="stats-note">오늘까지 누적</span>
+          </div>
+          ${hasAny ? buildStatsCumulativeSvg(data.cumulative_series || [], breakdown, colorMap, data.total_sec) : '<div class="stats-empty">아직 누적된 기록이 없어요.</div>'}
+        </div>`;
+        const sessions = `<div class="stats-block">
+          <div class="stats-block-head">
+            <h3 class="stats-subtitle">일별 시작/종료</h3>
+            <span class="stats-note">타이머를 켠 시간대</span>
+          </div>
+          ${renderStatsSessions(data, colorMap)}
+        </div>`;
+        body.innerHTML = summary + calendar + donut + bars + cumulative + sessions;
+      }
+
+      async function loadStats(force) {
+        const body = document.getElementById('statsBody');
+        if (!body) return;
+        if (statsLoading && !force) return;
+        const seq = ++statsRequestSeq;
+        const period = statsPeriod;
+        statsLoading = true;
+        if (!statsData) {
+          body.innerHTML = '<div class="stats-loading">통계를 불러오는 중...</div>';
+        }
+        try {
+          const res = await fetch(`api/stats?period=${encodeURIComponent(period)}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error('stats failed');
+          const data = await res.json();
+          if (seq !== statsRequestSeq) return;
+          statsData = data;
+          statsPeriod = data.period || period;
+          renderStats();
+        } catch (e) {
+          if (seq !== statsRequestSeq) return;
+          if (!statsData) {
+            body.innerHTML = '<div class="stats-empty">통계를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.</div>';
+          }
+        } finally {
+          if (seq === statsRequestSeq) statsLoading = false;
+        }
+      }
+
+      document.querySelectorAll('.period-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = btn.dataset.period;
+          if (!p || p === statsPeriod) return;
+          statsPeriod = p;
+          statsData = null;
+          statsLoading = false;
+          renderStats();
+          loadStats(true);
+        });
+      });
+      const statsDockBtn = document.querySelector('.dock-btn[data-target="secStats"]');
+      if (statsDockBtn) statsDockBtn.addEventListener('click', () => loadStats(true));
+      setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        loadStats(false);
+      }, 60000);
+
       // 6초마다 가벼운 상태(사진 없이)만 받아 확인한다. 입력 중이거나 화면이 꺼져 있으면 쉰다.
       setInterval(() => {
         if (document.visibilityState !== 'visible') return;
@@ -4978,6 +5887,7 @@
       renderAll();
       updateTimerUI();
       syncState();
+      loadStats(true);
     })();
   </script>
 
@@ -4990,7 +5900,7 @@
       const buttons = Array.from(dock.querySelectorAll('.dock-btn'));
       const adminBtn = document.getElementById('dockAdminBtn');
       const adminCard = document.getElementById('adminPanelCard');
-      const baseIds = ['secTimer', 'secTasks', 'secBoard', 'secShop'];
+      const baseIds = ['secTimer', 'secTasks', 'secBoard', 'secShop', 'secStats'];
 
       function adminVisible() {
         return Boolean(adminBtn && adminCard && !adminBtn.classList.contains('hidden') && !adminCard.classList.contains('hidden'));

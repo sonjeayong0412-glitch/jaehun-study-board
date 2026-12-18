@@ -292,6 +292,140 @@ def set_meta(conn, key, value):
     )
 
 
+# ── 공부 세션 기록 (study_sessions: 날짜·과목·시작 시각·종료 시각·시간) ──
+# 과목 타이머가 켜진 동안의 한 덩어리를 세션으로 남긴다. 오늘의 과목별 누적은
+# 기존 subject_study_times(study_date, subject, seconds)에 그대로 쌓이고,
+# 여기에는 시작·종료 시각 패턴을 보여 줄 세션만 따로 기록한다.
+STUDY_SESSION_META_KEY = "active_study_session"
+STUDY_SESSION_RECENT_SEC = 300  # 마지막 확인이 이 안이면 지금까지 달린 것으로 보고 종료 시각을 늘린다
+
+
+def _kst_iso(dt=None):
+    d = dt or now_kst()
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=KST)
+    return d.astimezone(KST).isoformat(timespec="seconds")
+
+
+def _parse_kst_iso(value):
+    s = str(value or "").strip()
+    if not s:
+        return None
+    try:
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=KST)
+    return d.astimezone(KST)
+
+
+def _ms_to_kst_dt(ms):
+    try:
+        v = int(ms or 0)
+    except (TypeError, ValueError):
+        return None
+    if v <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(v / 1000.0, tz=KST)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _get_active_session(conn):
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (STUDY_SESSION_META_KEY,)).fetchone()
+    sid = (row["value"] if row else "") or ""
+    if not sid:
+        return None
+    return conn.execute(
+        "SELECT id, study_date, subject, started_at, ended_at, seconds, task_id FROM study_sessions WHERE id = ?",
+        (sid,),
+    ).fetchone()
+
+
+def _touch_active_session(conn, subject=None, end_dt=None):
+    """진행 중인 세션의 종료 시각·시간을 지금(또는 end_dt)까지 늘린다."""
+    row = _get_active_session(conn)
+    if row is None:
+        return None
+    if subject and (row["subject"] or "").strip() != subject.strip():
+        return None
+    started = _parse_kst_iso(row["started_at"])
+    if started is None:
+        return None
+    ended = end_dt or now_kst()
+    if ended.tzinfo is None:
+        ended = ended.replace(tzinfo=KST)
+    ended = ended.astimezone(KST)
+    if ended < started:
+        ended = started
+    seconds = max(0, int((ended - started).total_seconds()))
+    conn.execute(
+        "UPDATE study_sessions SET ended_at = ?, seconds = ? WHERE id = ?",
+        (_kst_iso(ended), seconds, row["id"]),
+    )
+    return row["id"]
+
+
+def _create_study_session(conn, subject, started_dt, end_dt=None, task_id=""):
+    subject = (subject or "").strip()[:20]
+    if not subject:
+        return None
+    started = started_dt or now_kst()
+    ended = end_dt or started
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=KST)
+    if ended.tzinfo is None:
+        ended = ended.replace(tzinfo=KST)
+    started = started.astimezone(KST)
+    ended = ended.astimezone(KST)
+    if ended < started:
+        ended = started
+    seconds = max(0, int((ended - started).total_seconds()))
+    sid = f"s_{int(started.timestamp() * 1000)}_{uuid.uuid4().hex[:8]}"
+    conn.execute(
+        "INSERT INTO study_sessions (id, study_date, subject, started_at, ended_at, seconds, task_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (sid, started.strftime("%Y-%m-%d"), subject, _kst_iso(started), _kst_iso(ended), seconds, task_id or ""),
+    )
+    set_meta(conn, STUDY_SESSION_META_KEY, sid)
+    return sid
+
+
+def _finalize_active_session(conn, subject=None, end_dt=None, extend=True, force_end=False):
+    """진행 중인 세션을 닫는다. 마지막 확인이 오래전이면 그 시각에서 멈춘 것으로 본다.
+
+    force_end=True 는 정지·할 일 완료처럼 '지금 막 끝났다'고 클라이언트가 알려 온 경우다.
+    """
+    row = _get_active_session(conn)
+    if row is None:
+        return None
+    if subject and (row["subject"] or "").strip() != subject.strip():
+        return None
+    started = _parse_kst_iso(row["started_at"])
+    last_end = _parse_kst_iso(row["ended_at"]) or started
+    ended = end_dt or now_kst()
+    if ended.tzinfo is None:
+        ended = ended.replace(tzinfo=KST)
+    ended = ended.astimezone(KST)
+    if started and ended < started:
+        ended = started
+    if force_end:
+        pass
+    elif not extend and last_end:
+        ended = last_end
+    elif last_end and (ended - last_end).total_seconds() > STUDY_SESSION_RECENT_SEC:
+        # 브라우저를 닫아 동기화가 끊긴 세션이 몇 시간짜리로 부풀지 않게 마지막으로 확인된 시각에 닫는다
+        ended = last_end
+    seconds = max(0, int((ended - started).total_seconds())) if started else 0
+    conn.execute(
+        "UPDATE study_sessions SET ended_at = ?, seconds = ? WHERE id = ?",
+        (_kst_iso(ended), seconds, row["id"]),
+    )
+    conn.execute("DELETE FROM meta WHERE key = ?", (STUDY_SESSION_META_KEY,))
+    return row["id"]
+
+
 _last_checked_date = None
 
 
@@ -307,6 +441,8 @@ PG_SCHEMA_STATEMENTS = [
     "CREATE TABLE IF NOT EXISTS help_questions (\nid TEXT PRIMARY KEY,\ntask_id TEXT NOT NULL DEFAULT '',\ntask_title TEXT NOT NULL DEFAULT '',\nsubject TEXT NOT NULL DEFAULT '',\nquestion_text TEXT NOT NULL DEFAULT '',\nquestion_photo TEXT NOT NULL DEFAULT '',\nanswer_text TEXT NOT NULL DEFAULT '',\nanswer_photo TEXT NOT NULL DEFAULT '',\nstatus TEXT NOT NULL DEFAULT 'pending',\ncreated_at TEXT NOT NULL,\nanswered_at TEXT NOT NULL DEFAULT '',\ndate_kst TEXT NOT NULL\n)",
     "CREATE TABLE IF NOT EXISTS subject_study_times (\nstudy_date TEXT NOT NULL,\nsubject TEXT NOT NULL,\nseconds INTEGER NOT NULL DEFAULT 0,\nupdated_at TEXT NOT NULL DEFAULT '',\nPRIMARY KEY (study_date, subject)\n)",
     "CREATE TABLE IF NOT EXISTS task_history (\nrecord_date TEXT NOT NULL,\ntask_id TEXT NOT NULL,\nsubject TEXT NOT NULL,\ntitle TEXT NOT NULL,\nminutes INTEGER NOT NULL DEFAULT 20,\nmemo TEXT NOT NULL DEFAULT '',\nquestion TEXT NOT NULL DEFAULT '',\ncompleted_at TEXT NOT NULL,\nphoto_data TEXT NOT NULL DEFAULT '',\nPRIMARY KEY (record_date, task_id)\n)",
+    "CREATE TABLE IF NOT EXISTS study_sessions (\nid TEXT PRIMARY KEY,\nstudy_date TEXT NOT NULL,\nsubject TEXT NOT NULL,\nstarted_at TEXT NOT NULL,\nended_at TEXT NOT NULL DEFAULT '',\nseconds INTEGER NOT NULL DEFAULT 0,\ntask_id TEXT NOT NULL DEFAULT ''\n)",
+    "CREATE INDEX IF NOT EXISTS idx_study_sessions_date ON study_sessions (study_date)",
     "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS memo TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS question TEXT NOT NULL DEFAULT ''",
     'ALTER TABLE tasks ADD COLUMN IF NOT EXISTS focus_added_sec INTEGER NOT NULL DEFAULT 0',
@@ -457,6 +593,18 @@ def init_db(conn):
             PRIMARY KEY (record_date, task_id)
             )
             """)
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS study_sessions (
+            id TEXT PRIMARY KEY,
+            study_date TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            ended_at TEXT NOT NULL DEFAULT '',
+            seconds INTEGER NOT NULL DEFAULT 0,
+            task_id TEXT NOT NULL DEFAULT ''
+            )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_study_sessions_date ON study_sessions (study_date)")
             conn.commit()
             for col_sql in (
                 "ALTER TABLE tasks ADD COLUMN memo TEXT NOT NULL DEFAULT ''",
@@ -783,6 +931,289 @@ def read_board(conn, light=False):
         "study_date": t_key,
         "today_is_off_day": is_off_day_kst(t_key),
         "off_day_note": OFF_DAY_NOTE,
+    }
+
+
+# ── 공부 통계 ──
+STATS_PERIODS = ("week", "month", "28d")
+WEEKDAY_LABELS = ["월", "화", "수", "목", "금", "토", "일"]
+LEGACY_FOCUS_SUBJECT = "기타"  # 과목 기록 없이 focus_sec_* 로만 남은 옛 집중 기록
+
+
+def stats_date_range(period, today=None):
+    """통계 기간의 시작·끝 날짜. week=이번 주 월~일, month=이번 달, 28d=오늘 포함 최근 28일."""
+    day = today or now_kst().date()
+    if period == "week":
+        start = day - timedelta(days=day.weekday())
+        return start, start + timedelta(days=6)
+    if period == "month":
+        start = day.replace(day=1)
+        nxt = (start + timedelta(days=32)).replace(day=1)
+        return start, nxt - timedelta(days=1)
+    return day - timedelta(days=27), day
+
+
+def _allocate_seconds(weights, total):
+    """옛 focus_sec_* 총시간을 과목별 할일 분(minutes) 비율로 나눠 배분한다(합은 정확히 total)."""
+    items = [(str(k), int(v)) for k, v in (weights or {}).items() if int(v or 0) > 0]
+    items.sort(key=lambda kv: (-kv[1], kv[0]))
+    weight_sum = sum(v for _, v in items)
+    if not items or weight_sum <= 0 or total <= 0:
+        return {}
+    out = {}
+    remaining = int(total)
+    for idx, (name, weight) in enumerate(items):
+        if idx == len(items) - 1:
+            share = remaining
+        else:
+            share = min(remaining, int(round(total * weight / weight_sum)))
+        if share > 0:
+            out[name] = share
+            remaining -= share
+    if remaining > 0:
+        out[items[0][0]] = out.get(items[0][0], 0) + remaining
+    return out
+
+
+def _build_stats(conn, period):
+    now_dt = now_kst()
+    today = now_dt.date()
+    start_d, end_d = stats_date_range(period, today)
+    start_s, end_s = start_d.strftime("%Y-%m-%d"), end_d.strftime("%Y-%m-%d")
+    today_s = today.strftime("%Y-%m-%d")
+
+    queries = [
+        (
+            "subjects",
+            "SELECT study_date, subject, seconds FROM subject_study_times WHERE study_date >= ? AND study_date <= ?",
+            (start_s, end_s),
+        ),
+        (
+            "awards",
+            "SELECT award_date FROM daily_awards WHERE award_date >= ? AND award_date <= ?",
+            (start_s, end_s),
+        ),
+        ("focus", "SELECT key, value FROM meta WHERE key LIKE 'focus_sec_%'", ()),
+        (
+            "history",
+            "SELECT record_date, subject, minutes FROM task_history WHERE record_date >= ? AND record_date <= ?",
+            (start_s, end_s),
+        ),
+        (
+            "sessions",
+            "SELECT id, study_date, subject, started_at, ended_at, seconds FROM study_sessions "
+            "WHERE study_date >= ? AND study_date <= ? ORDER BY study_date ASC, started_at ASC, id ASC",
+            (start_s, end_s),
+        ),
+        (
+            "state_meta",
+            "SELECT key, value FROM meta WHERE key IN ('active_study_session', 'live_timer')",
+            (),
+        ),
+    ]
+    results = conn.batch_fetch([(sql, params) for _, sql, params in queries])
+    by_key = {name: rows for (name, _, _), rows in zip(queries, results)}
+
+    subjects_by_day = {}
+    for r in by_key["subjects"]:
+        dkey = str(r["study_date"] or "")
+        name = str(r["subject"] or "").strip()
+        sec = int(r["seconds"] or 0)
+        if not dkey or not name or sec <= 0:
+            continue
+        bucket = subjects_by_day.setdefault(dkey, {})
+        bucket[name] = bucket.get(name, 0) + sec
+
+    awards_set = {str(r["award_date"] or "") for r in by_key["awards"]}
+
+    focus_by_day = {}
+    for r in by_key["focus"]:
+        key = str(r["key"] or "")
+        if not key.startswith("focus_sec_"):
+            continue
+        dkey = key[len("focus_sec_"):]
+        try:
+            sec = int(r["value"] or 0)
+        except (TypeError, ValueError):
+            sec = 0
+        if sec > 0:
+            focus_by_day[dkey] = focus_by_day.get(dkey, 0) + sec
+
+    history_by_day = {}
+    for r in by_key["history"]:
+        dkey = str(r["record_date"] or "")
+        name = str(r["subject"] or "").strip() or LEGACY_FOCUS_SUBJECT
+        mins = int(r["minutes"] or 0)
+        if dkey and mins > 0:
+            bucket = history_by_day.setdefault(dkey, {})
+            bucket[name] = bucket.get(name, 0) + mins
+
+    calendar_days = []
+    bars = []
+    cumulative = []
+    running_totals = {}
+    cum_total = 0
+    day = start_d
+    while day <= end_d:
+        dkey = day.strftime("%Y-%m-%d")
+        subjects = dict(subjects_by_day.get(dkey, {}))
+        focus_sec = int(focus_by_day.get(dkey, 0) or 0)
+        estimated = False
+        if focus_sec > 0:
+            if not subjects:
+                # 타이머 기능 이전 날은 과목별 저장이 없다: 남아 있는 총 집중 시간을
+                # 그날 완료한 할 일의 과목 분량 비율로 나눠 최대한 실제에 가깝게 보여 준다.
+                allocated = _allocate_seconds(history_by_day.get(dkey) or {}, focus_sec)
+                if allocated:
+                    subjects = allocated
+                    estimated = True
+                else:
+                    subjects = {LEGACY_FOCUS_SUBJECT: focus_sec}
+                    estimated = True
+            else:
+                subjects[LEGACY_FOCUS_SUBJECT] = subjects.get(LEGACY_FOCUS_SUBJECT, 0) + focus_sec
+        total_sec = sum(subjects.values())
+        awarded = dkey in awards_set
+        off_day = day.weekday() == OFF_DAY_WEEKDAY
+        is_future = day > today
+        date_label = f"{day.month}/{day.day}"
+        item = {
+            "date": dkey,
+            "date_label": date_label,
+            "day": day.day,
+            "weekday": WEEKDAY_LABELS[day.weekday()],
+            "total_sec": total_sec,
+            "subjects": subjects,
+            "awarded": awarded,
+            "off_day": off_day,
+            "off_note": OFF_DAY_NOTE if off_day else "",
+            "studied": total_sec > 0,
+            "estimated": estimated,
+            "is_today": dkey == today_s,
+            "is_future": is_future,
+        }
+        calendar_days.append(item)
+        bars.append({
+            "date": dkey,
+            "date_label": date_label,
+            "day": day.day,
+            "weekday": item["weekday"],
+            "total_sec": total_sec,
+            "subjects": subjects,
+            "off_day": off_day,
+            "is_today": item["is_today"],
+            "is_future": is_future,
+        })
+        cum_total += total_sec
+        for name, sec in subjects.items():
+            running_totals[name] = running_totals.get(name, 0) + sec
+        cumulative.append({
+            "date": dkey,
+            "date_label": date_label,
+            "daily_sec": total_sec,
+            "cumulative_sec": cum_total,
+            "cumulative_subjects": dict(running_totals),
+            "is_today": item["is_today"],
+            "is_future": is_future,
+        })
+        day += timedelta(days=1)
+
+    total_sec = sum(d["total_sec"] for d in calendar_days)
+    studied_days = sum(1 for d in calendar_days if d["studied"])
+    awarded_days = sum(1 for d in calendar_days if d["awarded"])
+    daily_avg = int(round(total_sec / studied_days)) if studied_days else 0
+
+    subject_totals = {}
+    for d in calendar_days:
+        for name, sec in d["subjects"].items():
+            subject_totals[name] = subject_totals.get(name, 0) + sec
+    ordered = sorted(subject_totals.items(), key=lambda kv: (-kv[1], kv[0]))
+    subject_breakdown = [
+        {
+            "subject": name,
+            "seconds": sec,
+            "pct": round(sec * 100.0 / total_sec, 1) if total_sec else 0.0,
+        }
+        for name, sec in ordered
+    ]
+
+    active_id = ""
+    running = False
+    for r in by_key["state_meta"]:
+        if r["key"] == STUDY_SESSION_META_KEY:
+            active_id = str(r["value"] or "")
+        elif r["key"] == "live_timer":
+            try:
+                running = bool(json.loads(r["value"] or "{}").get("running"))
+            except Exception:
+                running = False
+
+    session_patterns = []
+    sessions_by_date = {}
+    session_count = 0
+    for r in by_key["sessions"]:
+        dkey = str(r["study_date"] or "")
+        started = _parse_kst_iso(r["started_at"])
+        ended = _parse_kst_iso(r["ended_at"])
+        if started is None:
+            continue
+        if ended is None or ended < started:
+            ended = started
+        # 지금 달리고 있는 세션은 끝 시각을 지금으로 보여 준다
+        if running and dkey == today_s and str(r["id"]) == active_id:
+            ended = now_dt
+        seconds = max(0, int((ended - started).total_seconds()))
+        if seconds <= 0:
+            continue
+        start_min = int(round(started.hour * 60 + started.minute + started.second / 60.0))
+        end_min = min(1440, max(start_min, int(round(start_min + seconds / 60.0))))
+        session = {
+            "subject": str(r["subject"] or "").strip(),
+            "start": started.strftime("%H:%M"),
+            "end": ended.strftime("%H:%M"),
+            "start_min": start_min,
+            "end_min": end_min,
+            "seconds": seconds,
+        }
+        session_count += 1
+        bucket = sessions_by_date.get(dkey)
+        if bucket is None:
+            day_obj = _parse_date_key(dkey)
+            bucket = {
+                "date": dkey,
+                "date_label": f"{day_obj.month}/{day_obj.day}" if day_obj else dkey,
+                "weekday": WEEKDAY_LABELS[day_obj.weekday()] if day_obj else "",
+                "off_day": is_off_day_kst(dkey),
+                "sessions": [],
+                "first_start": session["start"],
+                "last_end": session["end"],
+                "total_sec": 0,
+            }
+            sessions_by_date[dkey] = bucket
+            session_patterns.append(bucket)
+        bucket["sessions"].append(session)
+        bucket["total_sec"] += seconds
+        if session["start"] < bucket["first_start"]:
+            bucket["first_start"] = session["start"]
+        if session["end"] > bucket["last_end"]:
+            bucket["last_end"] = session["end"]
+
+    return {
+        "ok": True,
+        "period": period,
+        "today": today_s,
+        "range": {"start": start_s, "end": end_s},
+        "total_sec": total_sec,
+        "daily_avg_sec": daily_avg,
+        "studied_days_count": studied_days,
+        "awarded_days_count": awarded_days,
+        "calendar_days": calendar_days,
+        "subject_breakdown": subject_breakdown,
+        "daily_subject_bars": bars,
+        "cumulative_series": cumulative,
+        "session_patterns": session_patterns,
+        "session_count": session_count,
+        "has_sessions": session_count > 0,
     }
 
 
@@ -1401,6 +1832,32 @@ def api_state():
     return jsonify(_state_with_retry(_state_light_flag()))
 
 
+@app.get("/api/stats")
+def api_stats():
+    period = str(request.args.get("period", "week") or "week").strip().lower()
+    if period not in STATS_PERIODS:
+        return jsonify(ok=False, error="기간은 week, month, 28d 중 하나여야 해요."), 400
+
+    def run():
+        conn = get_db()
+        try:
+            init_db(conn)
+            return _build_stats(conn, period)
+        finally:
+            conn.close()
+
+    try:
+        data = run()
+    except Exception as exc:
+        if DATABASE_URL and psycopg2 is not None and isinstance(exc, psycopg2.Error):
+            # 오래 쉬어 끊긴 DB 연결이면 한 번 새로 연결해서 다시 읽는다.
+            reset_pg_connection()
+            data = run()
+        else:
+            raise
+    return jsonify(data)
+
+
 @app.post("/api/admin/verify")
 def api_admin_verify():
     body = request.get_json(silent=True) or {}
@@ -1607,6 +2064,9 @@ def api_complete_task(task_id):
                 new_streak = (cur_streak + 1) if continues else 1
                 set_meta(conn, "streak_days", str(new_streak))
                 set_meta(conn, "last_streak_date", t_key)
+
+            # 타이머가 이 과목으로 달리는 중이면 완료 시점에서 세션을 끊어 기록한다
+            _finalize_active_session(conn, subject=row["subject"], end_dt=now_kst(), force_end=True)
 
             conn.commit()
 
@@ -2142,6 +2602,8 @@ def api_timer_subject_save():
         init_db(conn)
         if seconds > 0:
             add_subject_seconds(conn, date_key, subject, seconds)
+            # 달리는 중인 세션의 종료 시각도 같이 늘린다(20초마다 오는 저장 · 정지 직전 저장)
+            _touch_active_session(conn, subject=subject, end_dt=now_kst())
             conn.commit()
         data = read_board(conn)
         data["saved_subject"] = subject
@@ -2161,10 +2623,19 @@ def api_timer_subject_reset():
     conn = get_db()
     try:
         init_db(conn)
+        t_key = today_kst()
+        active_row = _get_active_session(conn)
         conn.execute(
             "DELETE FROM subject_study_times WHERE study_date = ? AND subject = ?",
-            (today_kst(), subject),
+            (t_key, subject),
         )
+        # 오늘 이 과목의 세션 기록도 함께 지워 통계의 시간과 누적 시간이 어긋나지 않게 한다
+        conn.execute(
+            "DELETE FROM study_sessions WHERE study_date = ? AND subject = ?",
+            (t_key, subject),
+        )
+        if active_row is not None and (active_row["subject"] or "").strip() == subject:
+            conn.execute("DELETE FROM meta WHERE key = ?", (STUDY_SESSION_META_KEY,))
         conn.commit()
         data = read_board(conn)
         data["reset_subject"] = subject
@@ -2426,6 +2897,7 @@ def api_admin_backup():
             "routine_tasks": [dict(r) for r in conn.execute("SELECT * FROM routine_tasks ORDER BY sort_order ASC, id ASC").fetchall()],
             "task_history": [dict(r) for r in conn.execute("SELECT * FROM task_history ORDER BY record_date DESC, completed_at DESC").fetchall()],
             "subject_study_times": [dict(r) for r in conn.execute("SELECT * FROM subject_study_times ORDER BY study_date DESC, subject ASC").fetchall()],
+            "study_sessions": [dict(r) for r in conn.execute("SELECT * FROM study_sessions ORDER BY study_date ASC, started_at ASC").fetchall()],
             "coupons": [dict(r) for r in conn.execute("SELECT * FROM coupons ORDER BY acquired_at DESC, id DESC").fetchall()],
             "help_questions": [dict(r) for r in conn.execute("SELECT * FROM help_questions ORDER BY created_at DESC, id DESC").fetchall()],
         }
@@ -2448,7 +2920,7 @@ def api_admin_restore():
     conn = get_db()
     try:
         init_db(conn)
-        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history", "coupons", "help_questions", "subject_study_times"):
+        for tbl in ("tasks", "stamps", "meta", "daily_awards", "shop_items", "shop_redemptions", "routine_tasks", "task_history", "coupons", "help_questions", "subject_study_times", "study_sessions"):
             conn.execute(f"DELETE FROM {tbl}")
 
         for r in backup.get("tasks", []):
@@ -2568,6 +3040,20 @@ def api_admin_restore():
                 ),
             )
 
+        for r in backup.get("study_sessions", []):
+            conn.execute(
+                "INSERT INTO study_sessions (id, study_date, subject, started_at, ended_at, seconds, task_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    str(r.get("id", "")),
+                    str(r.get("study_date", "")),
+                    str(r.get("subject", "")),
+                    str(r.get("started_at", "")),
+                    str(r.get("ended_at", "")),
+                    int(r.get("seconds", 0) or 0),
+                    str(r.get("task_id", "")),
+                ),
+            )
+
         _last_checked_date = None
         conn.commit()
         return jsonify(read_board(conn))
@@ -2661,6 +3147,43 @@ def api_timer_sync():
                 should_notify = True
 
         set_meta(conn, "live_timer", json.dumps(payload, ensure_ascii=False))
+
+        # 타이머 시작/정지/과목 전환/초기화에 맞춰 study_sessions(날짜·과목·시작·종료·시간)를 기록한다
+        now_dt = now_kst()
+        is_studying = payload["running"] and not payload["is_break"] and bool(subject)
+        if is_studying:
+            start_dt = _ms_to_kst_dt(body.get("session_started_at_ms"))
+            if start_dt is not None and (
+                start_dt > now_dt + timedelta(seconds=10) or now_dt - start_dt > timedelta(minutes=2)
+            ):
+                # 시계가 어긋났거나 오래된 시작 시각은 새 세션 시작으로 쓰지 않는다
+                start_dt = None
+            active = _get_active_session(conn)
+            same_session = False
+            if active is not None and (active["subject"] or "").strip() == subject:
+                active_start = _parse_kst_iso(active["started_at"])
+                if start_dt is None:
+                    same_session = True
+                elif active_start is not None and abs((active_start - start_dt).total_seconds()) <= 2:
+                    same_session = True
+            if same_session:
+                _touch_active_session(conn, subject=subject, end_dt=now_dt)
+            else:
+                if active is not None:
+                    fresh_stop = bool(prev_running) and prev_subject == (active["subject"] or "").strip() \
+                        and str(active["study_date"] or "") == now_dt.strftime("%Y-%m-%d")
+                    _finalize_active_session(conn, end_dt=now_dt, force_end=fresh_stop)
+                started = start_dt or now_dt
+                if started > now_dt:
+                    started = now_dt
+                _create_study_session(conn, subject, started, now_dt)
+        else:
+            active = _get_active_session(conn)
+            if prev_running or active is not None:
+                fresh_stop = bool(prev_running) and active is not None \
+                    and str(active["study_date"] or "") == now_dt.strftime("%Y-%m-%d")
+                _finalize_active_session(conn, end_dt=now_dt, force_end=fresh_stop)
+
         if should_notify:
             cooldowns[subject] = now_ts
             set_meta(
